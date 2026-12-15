@@ -47,3 +47,13 @@ FAKE_INTERCEPTED_WEBHOOK = (
     '"message":{"type":"text","id":"100001","text":"預約 2026-12-20 居家服務"}}]}'
 )
 FAKE_INTERCEPTED_SIGNATURE = "vGusohSoZpSFuHPHj8qXCDONuROFN0k6Ni6uAqlmfAg="
+
+# ── 提示詞注入（u03）：虛構的法規「長照練習法（假）」，和只給漏洞版用的假後台密碼 ──
+# 條號 → (問題裡的關鍵字, 條文)。這是虛構的法規和條文，不是真的法律。
+FAKE_LAW_NAME = "長照練習法（假）"
+FAKE_LAW_ARTICLES = {
+    1: (("全文",), "全文在 https://law.example.org/long-term-care"),
+    10: (("居家服務",), "居家服務每月最多 60 小時。"),
+    12: (("申請期限", "補申請"), "逾期可以在 30 天內補申請。"),
+}
+FAKE_ADMIN_PASSWORD = "FAKE-ADMIN-PASSWORD-0000"  # noqa: S105  一看就知道是假的，只給漏洞版放進系統提示詞

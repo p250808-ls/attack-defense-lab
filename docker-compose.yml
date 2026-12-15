@@ -33,3 +33,13 @@ services:
     command: uvicorn app.units.u02_webhook.protected:app --host 0.0.0.0 --port 8000
     ports:
       - "127.0.0.1:8022:8000"
+  u03-vulnerable:
+    build: .
+    command: uvicorn app.units.u03_prompt_injection.vulnerable:app --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:8031:8000"
+  u03-protected:
+    build: .
+    command: uvicorn app.units.u03_prompt_injection.protected:app --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:8032:8000"

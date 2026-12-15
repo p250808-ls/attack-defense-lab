@@ -24,7 +24,10 @@ mutation = ["mutmut>=3"]    # 變異測試
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-q"
-markers = ["attack: 攻擊場景（報表統計「N 種攻擊，全部擋下」用）"]
+markers = [
+    "attack: 攻擊場景（報表統計「N 種攻擊，全部擋下」用）",
+    "已知擋不住: 已知擋不住的攻擊（不算擋下；報表另外列「另有 N 種已知擋不住」，場景確認沒有傷害）",
+]
 disable_test_id_escaping_and_forfeit_all_rights_to_community_support = true
 
 [tool.coverage.run]
