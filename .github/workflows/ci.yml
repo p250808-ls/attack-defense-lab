@@ -1,0 +1,161 @@
+# 資安攻防實證的自動關卡（照搬 AI 開發守門員起手包，加上安全規則和攻擊防護報表）。
+# 每次 push 或開 PR：跑全部規格（迴歸測試，攻擊只打防護版）＋安全規則＋靜態檢查＋覆蓋率＋變異測試＋規格變異測試，
+# 產生中文報表（含「N 種攻擊，全部擋下」）並留言在 PR。
+# 安全規則：這個檔案不可以跑漏洞版或本機對照示範（安全檢查會擋下）。
+# 部署：repo 公開後再加 deploy 工作，用 needs: [check]，只部署 site/（純靜態頁面），而且是 main 才跑。
+# 改這個檔案時，守門員會先跳視窗問你。
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: 規格、靜態檢查、覆蓋率、變異測試
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write          # 把中文報表留言在 PR 上
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0            # 要比對這次改了哪些規格
+      - uses: astral-sh/setup-uv@v6
+
+      - name: 靜態檢查（ruff）
+        id: lint
+        continue-on-error: true
+        run: uv run --group dev ruff check .
+
+      - name: 全部規格＋覆蓋率（迴歸測試）
+        id: tests
+        continue-on-error: true
+        run: >
+          uv run --group dev pytest --cov --cov-report=term --cov-report=json:coverage.json
+          --cucumberjson=report.json --junitxml=report.xml
+
+      - name: 安全規則（漏洞版不部署、攻擊只打本機、只用假資料、AI 用假的、法律提醒）
+        id: safety
+        continue-on-error: true
+        run: uv run --group dev python -m app.safety.rules --deploy site
+
+      - name: 套件的已知漏洞掃描（pip-audit：直接和間接裝進來的套件全部掃）
+        id: audit
+        continue-on-error: true
+        run: |
+          uv export --format requirements-txt --all-groups --no-emit-project -q > audit-requirements.txt
+          uvx pip-audit@2.10.1 --strict --disable-pip -r audit-requirements.txt 2>&1 | tee audit.txt
+          exit "${PIPESTATUS[0]}"
+
+      - name: 本機練習環境的設定檔正確（只檢查和建置，不啟動任何練習目標）
+        id: compose
+        continue-on-error: true
+        run: |
+          docker compose config -q
+          docker compose build
+
+      - name: 變異測試（故意改壞程式，看測試抓不抓得到）
+        id: mutation
+        continue-on-error: true
+        run: |
+          uv run --group dev --group mutation mutmut run
+          uv run --group mutation mutmut export-cicd-stats
+
+      - name: 規格變異測試（故意改掉規格裡的預期值，看測試會不會變紅）
+        # 出錯也先往下走：沒有結果檔時，報表會寫「規格預期值檢查沒有跑完」並擋下
+        continue-on-error: true
+        run: uv run --group dev python tools/spec_mutation.py --out spec-mutation.json
+
+      - name: 找出這次改到的檔案
+        id: specs
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -n "$BASE" ] && git cat-file -e "$BASE" 2>/dev/null; then
+            # 改到的所有檔案都交給報表，不在這裡篩選：哪些是規格（.feature、ux/ 設計檔）、
+            # 哪些是自動關卡、哪些步驟變了，由報表判斷（規則和守門員一模一樣）。
+            # 一行一個檔名寫進檔案，不用空格串起來：檔名有空格（例如 ux/記帳 v2/設計.json）才不會被拆開
+            git -c core.quotepath=false diff --name-only "$BASE" HEAD > changed.txt
+            echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 中文報表
+        id: report
+        env:
+          BASE: ${{ steps.specs.outputs.base }}
+          LINT: ${{ steps.lint.outcome }}
+          TESTS: ${{ steps.tests.outcome }}
+          SAFETY: ${{ steps.safety.outcome }}
+          COMPOSE: ${{ steps.compose.outcome }}
+          AUDIT: ${{ steps.audit.outcome }}
+        run: |
+          args=(report.json)
+          [ -f report.xml ] && args+=(--junit report.xml)
+          # 一定要交給報表：統計檔不在，代表變異測試中途出錯，報表會寫「變異測試沒有跑完」並擋下
+          args+=(--mutation mutants/mutmut-cicd-stats.json)
+          # 覆蓋率：交給報表讀實際的數字，門檻照 pyproject.toml（只在那裡設定）
+          [ -f coverage.json ] && args+=(--coverage-json coverage.json)
+          # 規格變異測試：一定要交給報表；有值沒抓到、或結果檔不在（沒跑完），報表都會擋下
+          args+=(--spec-mutation spec-mutation.json)
+          if [ -n "$BASE" ] && [ -f changed.txt ]; then
+            mapfile -t changed < changed.txt
+            args+=(--changed "${changed[@]}" --base "$BASE")
+          fi
+          set +e
+          uv run --no-project python tools/report.py "${args[@]}" > report.md
+          code=$?
+          if [ "$LINT" != "success" ]; then
+            printf '\n### ❌ 靜態檢查沒通過\n程式碼有錯字或沒用到的東西。請 AI 執行 `uv run --group dev ruff check .` 並修正。\n' | tee -a report.md >> "$GITHUB_STEP_SUMMARY"
+            code=1
+          fi
+          # 攻擊防護：「N 種攻擊，全部擋下」放在報表最上面；有沒擋下的就不能合併
+          if [ -f report.json ]; then
+            uv run --no-project python tools/attack_summary.py report.json > attack.md
+            [ $? = 0 ] || code=1
+          else
+            printf '### ❌ 攻擊防護：測試沒有產生結果，沒辦法確認攻擊有沒有擋下\n' > attack.md
+            code=1
+          fi
+          cat attack.md >> "$GITHUB_STEP_SUMMARY"
+          cat attack.md report.md > report-all.md && mv report-all.md report.md
+          if [ "$SAFETY" != "success" ]; then
+            printf '\n### ❌ 安全規則沒通過\n請 AI 執行 `uv run python -m app.safety.rules` 看是哪一條，並修正（不可以改規則來遷就）。\n' | tee -a report.md >> "$GITHUB_STEP_SUMMARY"
+            code=1
+          fi
+          if [ "$AUDIT" != "success" ]; then
+            {
+              printf '\n### ❌ 有套件有已知漏洞（或掃描沒跑完）\n'
+              printf '請 AI 升級到修好的版本；不可以把漏洞加進忽略清單來過關。\n\n```\n'
+              tail -n 30 audit.txt 2>/dev/null
+              printf '```\n'
+            } | tee -a report.md >> "$GITHUB_STEP_SUMMARY"
+            code=1
+          else
+            printf '\n### ✅ 套件安全\n只裝核准清單裡的套件；直接和間接裝進來的套件都沒有已知漏洞（pip-audit）；危險寫法由靜態檢查（ruff 資安規則）擋下。\n' | tee -a report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ "$COMPOSE" != "success" ]; then
+            printf '\n### ❌ 本機練習環境建置失敗\n`docker compose build` 沒過，請 AI 查看這次執行的紀錄並修正。\n' | tee -a report.md >> "$GITHUB_STEP_SUMMARY"
+            code=1
+          fi
+          if [ "$TESTS" != "success" ] && [ "$code" = "0" ]; then
+            printf '\n### ❌ 測試程式本身出錯\n請 AI 查看這次執行的紀錄（Actions → 這次執行 → 全部規格）並修正。\n' | tee -a report.md >> "$GITHUB_STEP_SUMMARY"
+            code=1
+          fi
+          exit $code
+
+      - name: 在 PR 留言中文報表
+        if: always() && github.event_name == 'pull_request' && hashFiles('report.md') != ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh pr comment "$PR" --body-file report.md --edit-last || gh pr comment "$PR" --body-file report.md

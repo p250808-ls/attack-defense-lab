@@ -1,0 +1,15 @@
+# 本機練習環境：docker compose up -d 一鍵啟動。
+# 安全規則：每個埠都只綁 127.0.0.1（只有自己電腦連得到），安全檢查會擋下對外開放的寫法。
+# 容器裡用 0.0.0.0 是「容器內部」的位址；真正對外的是 ports 左邊，一律 127.0.0.1。
+name: attack-defense-lab
+services:
+  u00-vulnerable:
+    build: .
+    command: uvicorn app.units.u00_example.vulnerable:app --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:8001:8000"
+  u00-protected:
+    build: .
+    command: uvicorn app.units.u00_example.protected:app --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:8002:8000"
