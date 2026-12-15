@@ -1,0 +1,16 @@
+__pycache__/
+.pytest_cache/
+.venv/
+*.pyc
+mutants/
+spec-mutants/
+spec-mutation.json
+.coverage
+coverage.json
+report.json
+report.xml
+report.md
+.claude/settings.local.json
+attack.md
+report-local.md
+report-all.md
