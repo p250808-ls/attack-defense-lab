@@ -1,0 +1,55 @@
+[project]
+name = "attack-defense-lab"
+version = "0.1.0"
+description = "資安攻防實證：用攻擊方、防守方的實際攻防過程，證明 AI 寫的程式有做好資安防護"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",       # 練習目標（漏洞版、防護版）
+    "uvicorn>=0.32",        # 在本機啟動練習目標
+    "httpx>=0.28",          # 攻擊腳本連線（只能透過 app/safety/localhost.py 的 safe_client）
+    "pyyaml>=6",            # 安全檢查讀 docker-compose.yml
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-bdd>=8",        # 讓中文 .feature 規格直接變成測試
+    "pytest-cov>=6",        # 覆蓋率
+    "ruff>=0.8",            # 靜態檢查
+]
+mutation = ["mutmut>=3"]    # 變異測試
+
+[tool.pytest.ini_options]
+# 只跑 tests/（防護版）。local_only/ 會啟動漏洞版，只在本機手動跑，CI 不跑
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"
+markers = ["attack: 攻擊場景（報表統計「N 種攻擊，全部擋下」用）"]
+disable_test_id_escaping_and_forfeit_all_rights_to_community_support = true
+
+[tool.coverage.run]
+source = ["app"]
+# 漏洞版不算進覆蓋率：CI 只打防護版，漏洞版只在本機跑（local_only/）
+omit = ["*/vulnerable.py"]
+
+[tool.coverage.report]
+fail_under = 100
+show_missing = true
+exclude_also = ['if __name__ == "__main__":']
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.mutmut]
+source_paths = ["app/"]
+pytest_add_cli_args_test_selection = ["tests/"]
+also_copy = ["specs/", "site/", "tools/", "docker-compose.yml", ".github/", "local_only/"]
+# 漏洞版不做變異測試（理由同覆蓋率）
+do_not_mutate = ["*/vulnerable.py"]
+
+[tool.uv]
+package = false

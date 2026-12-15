@@ -1,0 +1,7 @@
+.git
+.venv
+mutants
+spec-mutants
+site
+tests
+local_only

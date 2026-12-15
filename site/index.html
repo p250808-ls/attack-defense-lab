@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>資安攻防實證</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header>
+  <h1>資安攻防實證</h1>
+  <p class="lead">用攻擊方、防守方的實際攻防過程，證明 AI 寫的程式有做好資安防護，而且每次改版後都還擋得住。</p>
+</header>
+<main>
+  <div class="legal" role="note">【法律提醒】未經授權入侵或干擾別人的電腦系統，在台灣觸犯刑法第 36 章「妨害電腦使用罪」。
+    網站只放錄好的示範；想動手，請在自己電腦上的練習環境打，就算是公司自己的系統，也要先取得書面授權。</div>
+
+  <h2>每個單元怎麼看</h2>
+  <table>
+    <thead><tr><th>段落</th><th>內容</th></tr></thead>
+    <tbody>
+      <tr><td>理論</td><td>這是什麼攻擊，用生活比喻說明</td></tr>
+      <tr><td>攻擊方</td><td>對漏洞版實際下手（錄好的步驟）</td></tr>
+      <tr><td>防守方</td><td>說明修法，用同一支攻擊腳本打防護版，被擋下；和攻擊方並排</td></tr>
+      <tr><td>守門員</td><td>攻擊寫成中文規格放進 CI，每次改程式都自動重打一遍</td></tr>
+    </tbody>
+  </table>
+
+  <h2>單元</h2>
+  <table>
+    <thead><tr><th>單元</th><th>攻擊</th><th>狀態</th></tr></thead>
+    <tbody>
+      <tr><td><a href="units/u00_example.html">範例：沒上鎖的抽屜</a></td><td>不帶鑰匙、帶錯的鑰匙</td>
+          <td><span class="badge">2 種攻擊，全部擋下</span></td></tr>
+    </tbody>
+  </table>
+  <p>正式題目（越權查看、偽造 webhook、提示詞注入……）從第 1 階段開始加入。</p>
+</main>
+<footer>網站是純靜態頁面，沒有任何可以被打的後端；漏洞版只在自己電腦上跑，永遠不部署。</footer>
+</body>
+</html>
