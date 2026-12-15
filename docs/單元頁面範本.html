@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<!--
+  單元頁面範本：新增攻擊單元時，複製成 site/units/uNN_名稱.html，再把「（ ）」裡的說明換成內容。
+  - 法律提醒一定要在最前面（安全檢查會擋下沒有法律提醒的頁面）。
+  - 「錄製:…:開始／結束」三對標記不要改：內容由 local_only/record_demo.py 在本機實際跑攻擊腳本後自動填入，不要手打。
+      uv run --group dev python -m local_only.record_demo uNN_名稱
+  - 防護版那一段，CI 每次都會重跑攻擊腳本比對（tests/test_細節_網站錄製.py），程式改了要重新錄製。
+  - 網站只能放靜態檔案：不可以有程式、表單送出或任何後端。
+-->
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>（題目名稱）｜資安攻防實證</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<header><p><a href="../index.html">← 資安攻防實證</a></p><h1>（題目名稱：一句話說明攻擊）</h1></header>
+<main>
+  <div class="legal" role="note">【法律提醒】未經授權入侵或干擾別人的電腦系統，在台灣觸犯刑法第 36 章「妨害電腦使用罪」。
+    這裡的攻擊只能打自己電腦上的練習目標；就算是公司自己的系統，也要先取得書面授權、約定範圍和時間。</div>
+
+  <p class="lead">（第 N 階段第 N 題）｜情境：（對應的系統）｜資料全部是假的</p>
+
+  <h2>理論</h2>
+  <p>（生活比喻：一段就好）</p>
+  <p>（這個攻擊在網站上長什麼樣子；真實案例或排名；AI 寫程式為什麼容易漏掉）</p>
+  <p>（練習目標裡有哪些假帳號、假資料；攻擊者是誰）</p>
+
+  <h2>攻擊方與防守方</h2>
+  <p>同一支攻擊腳本，出 N 招：</p>
+  <ol class="steps">
+    <li>（第一招）</li>
+  </ol>
+  <!-- 錄製:對照表:開始 -->
+  <!-- 錄製:對照表:結束 -->
+
+  <div class="compare">
+    <section class="side pwned">
+      <h3>攻擊方：打漏洞版，被打穿<small>（漏洞在哪裡，一句話）</small></h3>
+<!-- 錄製:漏洞版:開始 -->
+<!-- 錄製:漏洞版:結束 -->
+    </section>
+    <section class="side blocked">
+      <h3>防守方：打防護版，擋下<small>（怎麼修，一句話）</small></h3>
+<!-- 錄製:防護版:開始 -->
+<!-- 錄製:防護版:結束 -->
+    </section>
+  </div>
+  <p class="recorded">上面是在本機實際執行的輸出（<code>local_only/record_demo.py</code> 錄下來的），不是手打的。
+    防護版那一段，CI 每次都會重跑攻擊腳本比對，不一樣就不能合併。</p>
+
+  <h3>修法</h3>
+  <table>
+    <thead><tr><th>防護</th><th>擋下什麼</th></tr></thead>
+    <tbody>
+      <tr><td>（防護做法）</td><td>（擋下哪一招）</td></tr>
+    </tbody>
+  </table>
+
+  <h2>守門員</h2>
+  <p>這些攻擊寫成中文規格（<code>specs/uNN_名稱.feature</code>）放進 CI，每次改程式都自動重打防護版。例如：</p>
+<pre>（從規格挑一個攻擊場景貼上）</pre>
+  <p>（正常使用者照常能用的場景，一句話）</p>
+  <p><span class="badge">（N 種攻擊，全部擋下：照 CI 報表填）</span></p>
+
+  <h2>拿去檢查自己的專案</h2>
+  <p>交給 AI 的一句話：</p>
+<pre>（可以直接交給 AI 的指令）</pre>
+  <p>審查時看：</p>
+  <ul>
+    <li>（重點）</li>
+  </ul>
+</main>
+<footer>網站是純靜態頁面；漏洞版只在自己電腦上跑，永遠不部署。</footer>
+</body>
+</html>

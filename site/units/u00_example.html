@@ -18,19 +18,39 @@
   <p>練習目標有一個抽屜，裡面放一段假秘密。抽屜沒上鎖，就是誰來都打得開；上了鎖，還要每次都確實檢查鑰匙。</p>
 
   <h2>攻擊方與防守方</h2>
-  <p>同一支攻擊腳本，出兩招：不帶鑰匙直接開、帶錯的鑰匙開。下面是在本機錄下的結果。</p>
+  <p>同一支攻擊腳本，出兩招：不帶鑰匙直接開、帶錯的鑰匙開。</p>
+  <!-- 錄製:對照表:開始 -->
+<table class="results">
+  <thead><tr><th scope="col">招式</th><th scope="col">漏洞版</th><th scope="col">防護版</th></tr></thead>
+  <tbody>
+      <tr><th scope="row">不帶鑰匙</th><td class="pwned">💥 攻擊成功，看到「假秘密：這是練習用的假資料，不是真的」</td><td class="blocked">🛡️ 被擋下（請先出示鑰匙）</td></tr>
+      <tr><th scope="row">帶錯的鑰匙</th><td class="pwned">💥 攻擊成功，看到「假秘密：這是練習用的假資料，不是真的」</td><td class="blocked">🛡️ 被擋下（請先出示鑰匙）</td></tr>
+  </tbody>
+</table>
+<!-- 錄製:對照表:結束 -->
+
   <div class="compare">
     <section class="side pwned">
-      <h3>漏洞版：被打穿</h3>
-<pre>💥 不帶鑰匙：攻擊成功，看到「假秘密：這是練習用的假資料，不是真的」
+      <h3>攻擊方：打漏洞版，被打穿<small>抽屜沒上鎖</small></h3>
+<!-- 錄製:漏洞版:開始 -->
+<pre class="terminal"><span class="cmd">$ uv run python -m app.units.u00_example.attack --target http://127.0.0.1:8001</span>
+【法律提醒】未經授權入侵或干擾別人的電腦系統，在台灣觸犯刑法第 36 章「妨害電腦使用罪」。這裡的攻擊只能打自己電腦上的練習目標；就算是公司自己的系統，也要先取得書面授權、約定範圍和時間。
+💥 不帶鑰匙：攻擊成功，看到「假秘密：這是練習用的假資料，不是真的」
 💥 帶錯的鑰匙：攻擊成功，看到「假秘密：這是練習用的假資料，不是真的」</pre>
+<!-- 錄製:漏洞版:結束 -->
     </section>
     <section class="side blocked">
-      <h3>防護版：擋下</h3>
-<pre>🛡️ 不帶鑰匙：被擋下（請先出示鑰匙）
+      <h3>防守方：打防護版，擋下<small>每次都檢查鑰匙</small></h3>
+<!-- 錄製:防護版:開始 -->
+<pre class="terminal"><span class="cmd">$ uv run python -m app.units.u00_example.attack --target http://127.0.0.1:8002</span>
+【法律提醒】未經授權入侵或干擾別人的電腦系統，在台灣觸犯刑法第 36 章「妨害電腦使用罪」。這裡的攻擊只能打自己電腦上的練習目標；就算是公司自己的系統，也要先取得書面授權、約定範圍和時間。
+🛡️ 不帶鑰匙：被擋下（請先出示鑰匙）
 🛡️ 帶錯的鑰匙：被擋下（請先出示鑰匙）</pre>
+<!-- 錄製:防護版:結束 -->
     </section>
   </div>
+  <p class="recorded">上面是在本機實際執行的輸出（<code>local_only/record_demo.py</code> 錄下來的），不是手打的。
+    防護版那一段，CI 每次都會重跑攻擊腳本比對，不一樣就不能合併。</p>
   <p>修法：每次都檢查鑰匙，而且用「不管錯在第幾個字都花一樣久」的方式比對，避免被量時間猜出來。</p>
 
   <h2>守門員</h2>
