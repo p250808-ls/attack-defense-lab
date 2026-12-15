@@ -152,7 +152,7 @@ def test_登入代號每次啟動都不一樣_而且猜不到():
     first, second = protected.new_logins(), protected.new_logins()
     assert set(first).isdisjoint(second)
     assert sorted(a["名稱"] for a in first.values()) == sorted(FAKE_CARE_ACCOUNTS)
-    assert all(len(token) >= 22 and not token.startswith("FAKE") for token in first)
+    assert all(len(token) == 22 and not token.startswith("FAKE") for token in first)  # 16 個位元組的亂數
 
 
 def test_登入_帳號或密碼錯都回同一句話():

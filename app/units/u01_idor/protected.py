@@ -97,7 +97,7 @@ def create_app() -> FastAPI:
     app.state.logins = logins = new_logins()
 
     def who(token: str | None) -> dict | None:
-        return logins.get(token) if token else None
+        return logins.get(token)  # type: ignore[arg-type]  沒帶登入代號（None）也查不到
 
     def reply(result: tuple[int, dict | list]) -> JSONResponse:
         return JSONResponse(status_code=result[0], content=result[1])
