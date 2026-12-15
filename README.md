@@ -63,6 +63,9 @@ docker compose down                                                            #
 
 ## 在自己電腦上跑
 
+> 專案資料夾是中文名稱也沒關係：專案裡的 `.env` 已經設定好 `COMPOSE_BAKE=false`，docker compose 會自動讀，
+> 不用多打指令。（沒有這個設定時，中文路徑會讓 `docker compose up --build` 失敗。）
+
 需要 [uv](https://docs.astral.sh/uv/)；要一鍵啟動練習環境另外需要 Docker。
 
 ```powershell

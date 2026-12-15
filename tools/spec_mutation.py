@@ -125,7 +125,14 @@ def blocks(lines: list[str]) -> tuple[list[str], list[tuple[int, int]]]:
     starts = [i for i, line in enumerate(lines) if SCENARIO.match(line) and not line.strip().startswith("背景")]
     if not starts:
         return lines, []
-    return lines[:starts[0]], list(zip(starts, starts[1:] + [len(lines)], strict=True))
+
+    def before_tags(i: int) -> int:
+        """下一個場景上面的標籤（例如 @attack）屬於下一個場景，不能留在這個場景的結尾（單獨跑時規格會不合法）。"""
+        while i > 0 and lines[i - 1].strip().startswith("@"):
+            i -= 1
+        return i
+    ends = [before_tags(i) for i in starts[1:]] + [len(lines)]
+    return lines[:before_tags(starts[0])], list(zip(starts, ends, strict=True))
 
 
 def _outside(line: str, start: int, spans: list[tuple[int, int]]) -> list[tuple[int, int]]:

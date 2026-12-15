@@ -48,7 +48,9 @@ CI 每次都跑）；檢查沒過不可以合併。**不可以為了讓功能做
 1. 在 `app/units/uNN_名稱/` 放 `vulnerable.py`（標 LAB-VULNERABLE）、`protected.py`、`attack.py`（開頭法律提醒、用 safe_client）、`README.md`。
 2. 攻擊寫成中文規格 `specs/uNN_名稱.feature`，攻擊場景標 `@attack`（報表會算「N 種攻擊，全部擋下」）；
    另外要有「正常使用者照常能用」的場景，證明防護不是把所有人都擋掉。
-3. 前後對照放 `local_only/`；網站頁面放 `site/units/uNN_名稱.html`（開頭法律提醒，只放錄好的結果）。
+3. 前後對照放 `local_only/`；網站頁面照 `docs/單元頁面範本.html` 複製成 `site/units/uNN_名稱.html`（開頭法律提醒，只放錄好的結果）。
+   錄好的示範一律用 `uv run --group dev python -m local_only.record_demo uNN_名稱` 在本機實際跑出來填進頁面，不要手打；
+   防護版那一段 CI 會重跑比對（`tests/test_細節_網站錄製.py`），程式改了要重新錄製。
 4. `docker-compose.yml` 加上兩個服務（漏洞版、防護版），埠只綁 127.0.0.1。
 
 ## 使用者
