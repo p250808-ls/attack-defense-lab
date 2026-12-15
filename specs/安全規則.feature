@@ -7,6 +7,7 @@
   - 攻擊腳本只能連本機，其他位址拒絕執行
   - 只用假個資、假金鑰；練習環境的 AI 一律用假的
   - 每個攻擊單元開頭都有法律提醒
+  - 不可以隨便引入套件：只能裝核准清單裡的套件；危險的寫法和有已知漏洞的套件另外由 CI 擋下
 
   場景: 整個專案符合安全規則
     當 檢查整個專案的安全規則
@@ -74,6 +75,7 @@
       | 檔案「keys/id_rsa」裡寫了一把真的「私密金鑰」金鑰         | 真的金鑰（私密金鑰） |
       | 檔案「notes.md」裡寫了一個不在假資料清單的身分證號        | 只能用 app/fake_data.py 的假個資 |
       | pyproject.toml 裝了「anthropic」                         | 練習環境的 AI 一律用假的 |
+      | pyproject.toml 裝了「reqeusts」                          | 不在核准清單的套件 reqeusts |
       | 程式「app/ai.py」寫著「import openai」                    | 練習環境的 AI 一律用假的 |
       | 程式「app/ai.py」寫著「URL = "https://api.anthropic.com"」 | 真的 AI 網址 api.anthropic.com |
       | 程式「app/ai.py」寫著「URL = "https://api.openai.com"」    | 真的 AI 網址 api.openai.com |

@@ -169,3 +169,12 @@ def test_連不上練習目標時說明怎麼啟動():
     lines = []
     assert attack_main(["--target", "http://127.0.0.1:9"], out=lines.append) == 3
     assert lines[-1] == "連不上練習目標 http://127.0.0.1:9：請先啟動本機練習環境（docker compose up -d）"
+
+
+def test_核准清單不分大小寫和底線(tmp_path):
+    write(tmp_path, "pyproject.toml", '[project]\ndependencies = ["PyYAML>=6", "pytest_bdd"]\n')
+    assert rules.check_packages(tmp_path) == []
+    write(tmp_path, "pyproject.toml", '[project]\ndependencies = ["pyyaml2"]\n')
+    assert rules.check_packages(tmp_path) == [
+        "pyproject.toml 裝了不在核准清單的套件 pyyaml2：先說明用途、來源和維護狀況，"
+        "使用者同意後才能加進 app/safety/approved.py"]

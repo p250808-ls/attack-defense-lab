@@ -48,6 +48,14 @@ jobs:
         continue-on-error: true
         run: uv run --group dev python -m app.safety.rules --deploy site
 
+      - name: 套件的已知漏洞掃描（pip-audit：直接和間接裝進來的套件全部掃）
+        id: audit
+        continue-on-error: true
+        run: |
+          uv export --format requirements-txt --all-groups --no-emit-project -q > audit-requirements.txt
+          uvx pip-audit@2.10.1 --strict --disable-pip -r audit-requirements.txt 2>&1 | tee audit.txt
+          exit "${PIPESTATUS[0]}"
+
       - name: 本機練習環境的設定檔正確（只檢查和建置，不啟動任何練習目標）
         id: compose
         continue-on-error: true
@@ -88,6 +96,7 @@ jobs:
           TESTS: ${{ steps.tests.outcome }}
           SAFETY: ${{ steps.safety.outcome }}
           COMPOSE: ${{ steps.compose.outcome }}
+          AUDIT: ${{ steps.audit.outcome }}
         run: |
           args=(report.json)
           [ -f report.xml ] && args+=(--junit report.xml)
@@ -121,6 +130,17 @@ jobs:
           if [ "$SAFETY" != "success" ]; then
             printf '\n### ❌ 安全規則沒通過\n請 AI 執行 `uv run python -m app.safety.rules` 看是哪一條，並修正（不可以改規則來遷就）。\n' | tee -a report.md >> "$GITHUB_STEP_SUMMARY"
             code=1
+          fi
+          if [ "$AUDIT" != "success" ]; then
+            {
+              printf '\n### ❌ 有套件有已知漏洞（或掃描沒跑完）\n'
+              printf '請 AI 升級到修好的版本；不可以把漏洞加進忽略清單來過關。\n\n```\n'
+              tail -n 30 audit.txt 2>/dev/null
+              printf '```\n'
+            } | tee -a report.md >> "$GITHUB_STEP_SUMMARY"
+            code=1
+          else
+            printf '\n### ✅ 套件安全\n只裝核准清單裡的套件；直接和間接裝進來的套件都沒有已知漏洞（pip-audit）；危險寫法由靜態檢查（ruff 資安規則）擋下。\n' | tee -a report.md >> "$GITHUB_STEP_SUMMARY"
           fi
           if [ "$COMPOSE" != "success" ]; then
             printf '\n### ❌ 本機練習環境建置失敗\n`docker compose build` 沒過，請 AI 查看這次執行的紀錄並修正。\n' | tee -a report.md >> "$GITHUB_STEP_SUMMARY"

@@ -12,6 +12,8 @@
 6. 不可以接真的 AI（不裝、不 import 真的 AI 套件，不寫真的 AI 網址）
 7. 每個攻擊單元開頭都有法律提醒（攻擊腳本、單元說明、網站頁面）
 8. 攻擊腳本只能用 safe_client 連線（只能連本機），不可以自己 import 連線工具
+9. 只能裝核准過的套件（app/safety/approved.py），不可以隨便引入
+   （危險的寫法由 ruff 的資安規則檢查；套件的已知漏洞由 CI 的 pip-audit 掃描）
 """
 import argparse
 import ast
@@ -25,6 +27,7 @@ import yaml
 
 from app.fake_data import FAKE_IDS
 from app.legal import LEGAL_KEYWORD
+from app.safety.approved import APPROVED
 
 VULNERABLE_MARK = "LAB-VULNERABLE"
 STATIC_SUFFIXES = frozenset({
@@ -140,19 +143,24 @@ def check_secrets(root: Path) -> list[str]:
     return problems
 
 
+def _packages(root: Path) -> list[str]:
+    """pyproject.toml 裡直接裝的套件名稱（專案本身和每個 dependency-groups）。"""
+    pyproject = root / "pyproject.toml"
+    if not pyproject.exists():
+        return []
+    data = tomllib.loads(_text(pyproject))
+    deps = list(data.get("project", {}).get("dependencies", []))
+    for group in data.get("dependency-groups", {}).values():
+        deps += [d for d in group if isinstance(d, str)]
+    return [re.split(r"[\s<>=!~;\[]", dep)[0].lower().replace("_", "-") for dep in deps]
+
+
 def check_real_ai(root: Path) -> list[str]:
     """6. 不可以接真的 AI。"""
     problems = []
-    pyproject = root / "pyproject.toml"
-    if pyproject.exists():
-        data = tomllib.loads(_text(pyproject))
-        deps = list(data.get("project", {}).get("dependencies", []))
-        for group in data.get("dependency-groups", {}).values():
-            deps += [d for d in group if isinstance(d, str)]
-        for dep in deps:
-            name = re.split(r"[\s<>=!~;\[]", dep)[0].lower()
-            if name in REAL_AI_PACKAGES:
-                problems.append(f"pyproject.toml 裝了真的 AI 套件 {name}：練習環境的 AI 一律用假的，只算 token")
+    for name in _packages(root):
+        if name in REAL_AI_PACKAGES:
+            problems.append(f"pyproject.toml 裝了真的 AI 套件 {name}：練習環境的 AI 一律用假的，只算 token")
     for path in _files(root / "app"):
         if path.suffix != ".py":
             continue
@@ -214,11 +222,19 @@ def check_attack_scripts(root: Path) -> list[str]:
     return problems
 
 
+def check_packages(root: Path) -> list[str]:
+    """9. 只能裝核准過的套件。"""
+    return [f"pyproject.toml 裝了不在核准清單的套件 {name}：先說明用途、來源和維護狀況，"
+            "使用者同意後才能加進 app/safety/approved.py"
+            for name in _packages(root) if name not in APPROVED]
+
+
 def check_all(root: Path, deploy: str = "site") -> list[str]:
     root = Path(root)
     return [
         *check_deploy(root, deploy), *check_vulnerable_marked(root), *check_compose(root), *check_ci(root),
         *check_secrets(root), *check_real_ai(root), *check_legal(root), *check_attack_scripts(root),
+        *check_packages(root),
     ]
 
 

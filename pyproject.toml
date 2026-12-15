@@ -42,7 +42,17 @@ line-length = 120
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP"]
+# S：資安規則（flake8-bandit）：eval、pickle、shell=True、yaml.load、弱雜湊、寫死的密碼、不安全的暫存檔……
+select = ["E", "F", "W", "I", "B", "UP", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+# 每一條例外都要寫理由；新增例外要先問使用者
+"tests/**" = ["S101", "S311"]          # 測試本來就用 assert 比對；random 只用來產生假的測試資料，不是密碼用途
+"local_only/**" = ["S101"]             # 同上（本機對照示範）
+"**/vulnerable.py" = ["S"]              # 漏洞版是故意寫成不安全的（只在本機跑，永遠不部署）
+"tools/report.py" = ["S314", "S603", "S607"]       # 起手包的報表：只讀自己 pytest 產生的 XML、只執行固定的 git 指令
+"tools/spec_mutation.py" = ["S603"]    # 起手包的規格變異測試：只執行固定的 pytest 指令
+".claude/hooks/guard.py" = ["S105"]    # 起手包的守門員：變數名稱叫 token，不是密碼
 
 [tool.mutmut]
 source_paths = ["app/"]
