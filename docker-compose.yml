@@ -23,3 +23,13 @@ services:
     command: uvicorn app.units.u01_idor.protected:app --host 0.0.0.0 --port 8000
     ports:
       - "127.0.0.1:8012:8000"
+  u02-vulnerable:
+    build: .
+    command: uvicorn app.units.u02_webhook.vulnerable:app --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:8021:8000"
+  u02-protected:
+    build: .
+    command: uvicorn app.units.u02_webhook.protected:app --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:8022:8000"
