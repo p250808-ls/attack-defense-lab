@@ -16,9 +16,11 @@ def attacks(results: list[dict]) -> list[dict]:
             if not any(tag.get("name") == "attack" for tag in element.get("tags", [])):
                 continue
             steps = element.get("steps", [])
+            # 攻擊的名稱用「當」那一句（出了哪一招）；背景的「假設」每個場景都一樣，不能拿來當名稱
+            moves = [s["name"] for s in steps if s.get("keyword", "").strip() in ("當", "When")]
             found.append({
                 "unit": feature.get("name", ""),
-                "attack": steps[0]["name"] if steps else element.get("name", ""),
+                "attack": moves[0] if moves else element.get("name", ""),
                 "blocked": bool(steps) and all(s.get("result", {}).get("status") == "passed" for s in steps),
             })
     return found
