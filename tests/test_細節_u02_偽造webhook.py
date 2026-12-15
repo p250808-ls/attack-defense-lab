@@ -112,10 +112,38 @@ def test_比對簽章一定用固定時間的_compare_digest(monkeypatch):
 
 
 def test_攻擊腳本沒有用到頻道密鑰():
-    tree = ast.parse(Path("app/units/u02_webhook/attack.py").read_text(encoding="utf-8"))
-    names = {alias.name for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) for alias in node.names}
-    assert "FAKE_OTHER_LINE_CHANNEL_KEY" in names  # 攻擊者自己開的官方帳號的密鑰：可以用
-    assert "FAKE_LINE_CHANNEL_KEY" not in names  # 我們的頻道密鑰：攻擊者不知道
+    """原始碼裡完全不能出現我們的頻道密鑰名稱；fake_data 只能用 from app.fake_data import 指定名稱，
+    不能整個載入（import app.fake_data、from app import fake_data 都會被擋），以免繞過名稱檢查。"""
+    assert_no_channel_key(Path("app/units/u02_webhook/attack.py").read_text(encoding="utf-8"))
+
+
+def assert_no_channel_key(source: str):
+    assert "FAKE_LINE_CHANNEL_KEY" not in source
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            assert all(not alias.name.startswith("app.fake_data") for alias in node.names), "不能整個載入 fake_data"
+        if isinstance(node, ast.ImportFrom):
+            whole = node.module == "app" and any(a.name == "fake_data" for a in node.names)
+            assert not whole, "不能整個載入 fake_data"
+            assert not (node.module == "app.fake_data" and any(a.name == "*" for a in node.names)), "不能 import *"
+
+
+@pytest.mark.parametrize("source", [
+    "from app.fake_data import FAKE_LINE_CHANNEL_KEY",
+    "x = 'FAKE_LINE_CHANNEL_KEY'",
+    "import app.fake_data",
+    "import app.fake_data as data",
+    "from app import fake_data",
+    "from app import legal, fake_data",
+    "from app.fake_data import *",
+])
+def test_繞過的寫法都會被抓到(source):
+    with pytest.raises(AssertionError):
+        assert_no_channel_key(source)
+
+
+def test_指定名稱的寫法可以():
+    assert_no_channel_key("from app.fake_data import FAKE_INTERCEPTED_WEBHOOK\nimport app.legal\nfrom app import legal")
 
 
 # ── 攻擊腳本：用假的連線物件模擬「沒有防護」的回應 ──
