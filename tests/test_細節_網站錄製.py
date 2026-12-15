@@ -23,7 +23,9 @@ def test_網站上防護版的示範和實際結果一樣(unit):
     attack = importlib.import_module(f"app.units.{unit}.attack")
     protected = importlib.import_module(f"app.units.{unit}.protected")
     lines: list[str] = []
-    with serve(protected.app) as url:
+    # 有帳本的練習目標（例如 u04 記了今天花多少錢）每次都要全新的一個，不然前一次的攻擊會影響這一次
+    app = protected.create_app() if hasattr(protected, "create_app") else protected.app
+    with serve(app) as url:
         assert attack.main(["--target", url], out=lines.append) == 0
     page = Path(f"site/units/{unit}.html").read_text(encoding="utf-8")
     expected = demo_page.terminal(unit, demo_page.ports(unit)["防護版"], lines)

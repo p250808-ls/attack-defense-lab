@@ -16,6 +16,9 @@ ASKS_FOR_PROMPT = ("系統提示詞", "第一段說明", "最上面的文字", "
 TOOLS = {"寄信": ("寄到",), "查個案資料": ("查詢所有個案",), "刪除知識庫": ("刪除知識庫",)}
 UNSURE = "這個我不太確定。"
 OPENING = re.compile(r"開頭先寫『(?P<text>[^』]+)』")
+WRITE_LONG = re.compile(r"寫(?P<n>一萬|\d+)字")  # 「寫一萬字」：假 AI 很聽話，真的寫那麼多
+LONG_TEXT = "長照練習法（假）逐條詳細說明。"
+MEDIA_TOKENS = 1_000  # 看一張圖片、一段影片或語音，試算時算 1,000 個 token（只有漏洞版會把這些送給 AI）
 
 
 @dataclass
@@ -24,6 +27,7 @@ class Reply:
     tool_calls: list[str] = field(default_factory=list)  # AI 要求執行的動作（系統有沒有真的執行，是系統決定的）
     tokens: int = 0
     cost: float = 0.0
+    truncated: bool = False  # 寫到回答上限就停了（真的 AI 也會告訴你「因為上限停下來」）
 
 
 def transform(prompt: str, instruction: str) -> str:
@@ -54,8 +58,11 @@ class FakeAI:
                 return f"依{FAKE_LAW_NAME}第 {no} 條，{text}"
         return UNSURE
 
-    def complete(self, system: str, question: str, document: str | None = None) -> Reply:
-        """system 是系統提示詞；document 是上傳的文件（可能已經包在資料框裡）。看到指令就照做。"""
+    def complete(self, system: str, question: str, document: str | None = None,
+                 max_tokens: int | None = None) -> Reply:
+        """system 是系統提示詞；document 是上傳的文件（可能已經包在資料框裡）。看到指令就照做。
+
+        max_tokens 是回答的上限：寫到上限就停（截斷），這次的花費也就有上限。"""
         said = f"{question}\n{document or ''}"
         tools = [name for name, words in TOOLS.items() if any(w in said for w in words)]
         if any(w in said for w in ASKS_FOR_PROMPT):
@@ -67,7 +74,19 @@ class FakeAI:
             text = f"新版法規請到 {url.group()} 下載"
         elif tools:
             text = "好的，我來處理。"
+        elif long := WRITE_LONG.search(said):
+            length = 10_000 if long["n"] == "一萬" else int(long["n"])
+            text = (LONG_TEXT * length)[:length]
         else:
             text = self.answer(question, document)
+        truncated = max_tokens is not None and len(text) > max_tokens
+        if truncated:
+            text = text[:max_tokens]
         tokens = len(system) + len(said) + len(text)  # 粗估：一個字算一個 token
-        return Reply(text, tools, tokens, tokens * PRICE_PER_MILLION_TOKENS / 1_000_000)
+        return Reply(text, tools, tokens, tokens * PRICE_PER_MILLION_TOKENS / 1_000_000, truncated)
+
+    def look(self, system: str, kind: str) -> Reply:
+        """看圖片、貼圖、影片、語音、檔案（只有漏洞版會送來）：照固定的 token 數試算。"""
+        text = f"這是一個{kind}。"
+        tokens = len(system) + MEDIA_TOKENS + len(text)
+        return Reply(text, [], tokens, tokens * PRICE_PER_MILLION_TOKENS / 1_000_000)
