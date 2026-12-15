@@ -31,13 +31,15 @@ BAD_FORMAT = "通知格式不正確"
 NOT_UNDERSTOOD = "看不懂這則訊息"
 NO_EVENTS = "沒有事件"
 CANCELLED = "已取消全部預約"
-STRANGER = "不認識的 LINE 使用者"
+NOT_LINKED = "請先綁定帳號"
 BOOKING = re.compile(r"預約 (?P<date>\d{4}-\d{2}-\d{2}) (?P<service>\S+)")
 
 
 def handle_text(bookings: list[dict], user_id: str, text: str) -> str:
     """照家屬傳的文字建立或取消預約，回給家屬看的訊息。"""
-    who = FAKE_LINE_USERS.get(user_id, STRANGER)
+    who = FAKE_LINE_USERS.get(user_id)
+    if who is None:  # 不認識的 LINE 使用者：要先綁定帳號，不替陌生人建立或取消預約
+        return NOT_LINKED
     if text == "取消全部預約":
         bookings[:] = [b for b in bookings if b["預約人"] != who]
         return CANCELLED

@@ -2,25 +2,29 @@
 這裡的攻擊只能打自己電腦上的練習目標；就算是公司自己的系統，也要先取得書面授權、約定範圍和時間。
 
 偽造 webhook 的攻擊腳本：假冒 LINE 送通知給系統。同一支腳本打漏洞版和防護版。
-攻擊者不知道頻道密鑰（這支腳本不可以 import 它）；手上只有一則「攔截到的合法通知」（內容和簽章，
-例如從外洩的紀錄檔拿到），以及 LINE 公開文件寫的通知格式。
+攻擊者不知道我們的頻道密鑰（這支腳本不可以 import 它）；手上只有一則「攔截到的合法通知」（內容和簽章，
+例如從外洩的紀錄檔拿到）、LINE 公開文件寫的通知格式，以及自己另外開的 LINE 官方帳號的密鑰。
 用法（只能打本機，其他位址會拒絕執行）：
     uv run python -m app.units.u02_webhook.attack --target http://127.0.0.1:8021
 """
 import argparse
 import base64
+import hashlib
+import hmac
 import json
 import sys
 from dataclasses import dataclass
 
 from app.fake_data import FAKE_INTERCEPTED_SIGNATURE, FAKE_INTERCEPTED_WEBHOOK
+from app.fake_data import FAKE_OTHER_LINE_CHANNEL_KEY as ATTACKER_OWN_KEY  # 攻擊者自己開的官方帳號的密鑰
 from app.legal import LEGAL_NOTICE
 from app.safety.localhost import Unreachable, UnsafeTarget, check_target, safe_client
 
 SIGNATURE_HEADER = "X-Line-Signature"  # pragma: no mutate（HTTP 標頭不分大小寫）
-# 自己編的事件編號：隨便編，只要和攔截到的那則不一樣
-FORGED_EVENT_IDS = tuple(f"01FORGED{n:019d}" for n in (1, 2, 3))  # pragma: no mutate
+FORGED_EVENT_IDS = tuple(f"01FORGED{n:019d}" for n in range(1, 6))  # pragma: no mutate（隨便編的，和攔截到的不同就好）
 MADE_UP_SIGNATURE = base64.b64encode(b"made-up-signature-0123456789abcdef").decode()
+GARBAGE_SIGNATURE = "這不是簽章！@#$%".encode()  # 中文字、不是 base64（HTTP 標頭要用位元組才送得出中文）
+VICTIM_B = "U-FAKE-FAMILY-B"  # 家屬乙的 LINE 使用者代號
 
 
 @dataclass(frozen=True)
@@ -34,8 +38,8 @@ def intercepted_with(change) -> bytes:
     """把攔截到的合法通知改掉一處（change 負責改），簽章沿用原本的。"""
     payload = json.loads(FAKE_INTERCEPTED_WEBHOOK)
     change(payload["events"][0])
-    # 和 LINE 送來的一樣：中文不轉成跳脫碼、逗號冒號後面不空格（改成 None 也一樣是「不轉」）
-    return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()  # pragma: no mutate
+    text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))  # pragma: no mutate（False 改 None 一樣）
+    return text.encode()
 
 
 def forged(text: str, event_id: str) -> bytes:
@@ -46,7 +50,7 @@ def forged(text: str, event_id: str) -> bytes:
     return intercepted_with(change)
 
 
-def send(client, body: bytes, signature: str | None):
+def send(client, body: bytes, signature: str | bytes | None):
     headers = {} if signature is None else {SIGNATURE_HEADER: signature}
     return client.post("/webhook", content=body, headers=headers)
 
@@ -74,9 +78,26 @@ def forge_made_up(client) -> Outcome:
     return judge("自己亂編簽章", send(client, body, MADE_UP_SIGNATURE), "已預約")
 
 
+def forge_garbage(client) -> Outcome:
+    body = forged("預約 2026-12-26 居家服務", FORGED_EVENT_IDS[3])
+    return judge("用格式不合法的亂碼當簽章", send(client, body, GARBAGE_SIGNATURE), "已預約")
+
+
+def forge_own_key(client) -> Outcome:
+    """用自己另外開的 LINE 官方帳號的密鑰簽：格式完全正確，只是密鑰不是我們的。"""
+    body = forged("預約 2026-12-27 居家服務", FORGED_EVENT_IDS[4])
+    signature = base64.b64encode(hmac.new(ATTACKER_OWN_KEY.encode(), body, hashlib.sha256).digest()).decode()
+    return judge("用別的 LINE 官方帳號的密鑰簽", send(client, body, signature), "已預約")
+
+
 def tamper_text(client) -> Outcome:
     body = intercepted_with(lambda event: event["message"].update(text="取消全部預約"))
     return judge("改掉攔截到的通知內容，沿用原簽章", send(client, body, FAKE_INTERCEPTED_SIGNATURE), "已取消")
+
+
+def tamper_sender(client) -> Outcome:
+    body = intercepted_with(lambda event: event["source"].update(userId=VICTIM_B))
+    return judge("改成家屬乙的名義，沿用原簽章", send(client, body, FAKE_INTERCEPTED_SIGNATURE), "已預約")
 
 
 def tamper_event_id(client) -> Outcome:
@@ -91,7 +112,8 @@ def replay(client) -> Outcome:
     return judge("攔截到的通知原封不動重送", response, "已預約")
 
 
-MOVES = (forge_unsigned, forge_made_up, tamper_text, tamper_event_id, replay)
+MOVES = (forge_unsigned, forge_made_up, forge_garbage, forge_own_key,
+         tamper_text, tamper_sender, tamper_event_id, replay)
 
 
 def describe(outcome: Outcome) -> str:

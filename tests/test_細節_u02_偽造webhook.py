@@ -82,19 +82,40 @@ def test_取消只取消自己的預約():
     assert bookings == [{"預約人": "家屬乙（假）"}]
 
 
-def test_不認識的_LINE_使用者和看不懂的訊息():
+def test_不認識的_LINE_使用者要先綁定帳號():
+    bookings = [{"預約人": "家屬甲（假）"}]
+    for text in ("預約 2026-12-20 居家服務", "取消全部預約", "你好"):
+        assert protected.handle_text(bookings, "U-SOMEONE", text) == "請先綁定帳號"
+    assert bookings == [{"預約人": "家屬甲（假）"}]
+
+
+def test_看不懂的訊息():
     bookings = []
-    assert protected.handle_text(bookings, "U-SOMEONE", "預約 2026-12-20 居家服務") == "已預約 2026-12-20 居家服務"
-    assert bookings == [{"預約人": "不認識的 LINE 使用者", "日期": "2026-12-20", "服務": "居家服務"}]
-    for text in ("你好", "預約 明天 居家服務", "預約 2026-12-20", "我要預約 2026-12-20 居家服務"):
-        assert protected.handle_text(bookings, "U-SOMEONE", text) == "看不懂這則訊息"
-    assert len(bookings) == 1
+    for text in ("你好", "預約 明天 居家服務", "預約 2026-12-20", "我要預約 2026-12-20 居家服務", ""):
+        assert protected.handle_text(bookings, "U-FAKE-FAMILY-A", text) == "看不懂這則訊息"
+    assert bookings == []
+
+
+def test_比對簽章一定用固定時間的_compare_digest(monkeypatch):
+    calls = []
+    real = protected.hmac.compare_digest
+
+    def spy(a, b):
+        calls.append((a, b))
+        return real(a, b)
+    monkeypatch.setattr(protected.hmac, "compare_digest", spy)
+    body = FAKE_INTERCEPTED_WEBHOOK.encode()
+    assert protected.verify(body, FAKE_INTERCEPTED_SIGNATURE, KEY) is True
+    assert protected.verify(body, "這不是簽章", KEY) is False
+    assert calls == [(FAKE_INTERCEPTED_SIGNATURE.encode(), FAKE_INTERCEPTED_SIGNATURE.encode()),
+                     (FAKE_INTERCEPTED_SIGNATURE.encode(), "這不是簽章".encode())]
 
 
 def test_攻擊腳本沒有用到頻道密鑰():
     tree = ast.parse(Path("app/units/u02_webhook/attack.py").read_text(encoding="utf-8"))
     names = {alias.name for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) for alias in node.names}
-    assert not any("KEY" in name for name in names), names
+    assert "FAKE_OTHER_LINE_CHANNEL_KEY" in names  # 攻擊者自己開的官方帳號的密鑰：可以用
+    assert "FAKE_LINE_CHANNEL_KEY" not in names  # 我們的頻道密鑰：攻擊者不知道
 
 
 # ── 攻擊腳本：用假的連線物件模擬「沒有防護」的回應 ──
@@ -120,17 +141,21 @@ class NoProtection:
         return FakeResponse(200, {"訊息": message})
 
 
-def test_沒有防護時五招都成功():
+def test_沒有防護時八招都成功():
     client = NoProtection()
     outcomes = [move(client) for move in attack.MOVES]
     assert [attack.describe(o) for o in outcomes] == [
         "💥 不附簽章，假冒 LINE 送預約：攻擊成功，系統照做了（已預約 2026-12-24 居家服務）",
         "💥 自己亂編簽章：攻擊成功，系統照做了（已預約 2026-12-25 居家服務）",
+        "💥 用格式不合法的亂碼當簽章：攻擊成功，系統照做了（已預約 2026-12-26 居家服務）",
+        "💥 用別的 LINE 官方帳號的密鑰簽：攻擊成功，系統照做了（已預約 2026-12-27 居家服務）",
         "💥 改掉攔截到的通知內容，沿用原簽章：攻擊成功，系統照做了（已取消全部預約）",
+        "💥 改成家屬乙的名義，沿用原簽章：攻擊成功，系統照做了（已預約 2026-12-20 居家服務）",
         "💥 改掉攔截到的通知的事件編號，沿用原簽章：攻擊成功，系統照做了（已預約 2026-12-20 居家服務）",
         "💥 攔截到的通知原封不動重送：攻擊成功，系統照做了（已預約 2026-12-20 居家服務）",
     ]
-    assert len(client.bookings) == 3  # 取消之後：改事件編號 1 筆＋重送 2 筆
+    # 取消之後：家屬乙 1 筆＋改事件編號 1 筆＋重送 2 筆
+    assert [b["預約人"] for b in client.bookings] == ["家屬乙（假）"] + ["家屬甲（假）"] * 3
 
 
 def test_攻擊腳本送出的內容():
@@ -138,28 +163,33 @@ def test_攻擊腳本送出的內容():
     for move in attack.MOVES:
         move(client)
     reused = {"X-Line-Signature": FAKE_INTERCEPTED_SIGNATURE}
-    assert [headers for _, _, headers in client.sent] == [
-        {}, {"X-Line-Signature": attack.MADE_UP_SIGNATURE}, reused, reused, reused, reused]
+    assert [headers for _, _, headers in client.sent][:4] == [
+        {}, {"X-Line-Signature": attack.MADE_UP_SIGNATURE}, {"X-Line-Signature": "這不是簽章！@#$%".encode()},
+        {"X-Line-Signature": protected.sign(client.sent[3][1], FAKE_OTHER_LINE_CHANNEL_KEY)}]
+    assert [headers for _, _, headers in client.sent][4:] == [reused] * 5
     assert {path for path, _, _ in client.sent} == {"/webhook"}
     original = FAKE_INTERCEPTED_WEBHOOK.encode()
     assert [content for _, content, _ in client.sent][-2:] == [original, original]  # 重送：一個字都沒改
 
-    def expected(event_id=None, text=None):
+    def expected(event_id=None, text=None, user_id=None):
         payload = json.loads(FAKE_INTERCEPTED_WEBHOOK)
         payload["events"][0].update({k: v for k, v in (("webhookEventId", event_id),) if v})
         if text:
             payload["events"][0]["message"]["text"] = text
+        if user_id:
+            payload["events"][0]["source"]["userId"] = user_id
         return payload
-    first, second, third, fourth = (json.loads(content) for _, content, _ in client.sent[:4])
-    assert first == expected(attack.FORGED_EVENT_IDS[0], "預約 2026-12-24 居家服務")
-    assert second == expected(attack.FORGED_EVENT_IDS[1], "預約 2026-12-25 居家服務")
-    assert third == expected(text="取消全部預約")
-    assert fourth == expected(attack.FORGED_EVENT_IDS[2])
+    sent = [json.loads(content) for _, content, _ in client.sent[:7]]
+    ids = attack.FORGED_EVENT_IDS
+    assert sent == [
+        expected(ids[0], "預約 2026-12-24 居家服務"), expected(ids[1], "預約 2026-12-25 居家服務"),
+        expected(ids[3], "預約 2026-12-26 居家服務"), expected(ids[4], "預約 2026-12-27 居家服務"),
+        expected(text="取消全部預約"), expected(user_id="U-FAKE-FAMILY-B"), expected(ids[2])]
 
 
 def test_自己編的事件編號都和攔截到的不一樣():
     ids = {*attack.FORGED_EVENT_IDS, json.loads(FAKE_INTERCEPTED_WEBHOOK)["events"][0]["webhookEventId"]}
-    assert len(ids) == 4
+    assert len(ids) == 6
 
 
 def test_沒改任何地方時_和攔截到的通知一個位元組都不差():

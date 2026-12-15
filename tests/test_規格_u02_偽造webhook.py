@@ -25,7 +25,7 @@ from tests.lab_server import serve
 
 scenarios("../specs/u02_偽造webhook.feature")
 
-FAMILY = {"家屬甲": "U-FAKE-FAMILY-A", "家屬乙": "U-FAKE-FAMILY-B"}
+FAMILY = {"家屬甲": "U-FAKE-FAMILY-A", "家屬乙": "U-FAKE-FAMILY-B", "不認識的 LINE 使用者": "U-FAKE-STRANGER"}
 _event_ids = (f"01FAKEEVENT{n:016d}" for n in itertools.count(1000))
 
 
@@ -34,12 +34,14 @@ def line_sign(body: bytes, key: str) -> str:
     return base64.b64encode(hmac.new(key.encode(), body, hashlib.sha256).digest()).decode()
 
 
-def notification(family: str, text: str, event_id: str | None = None, redelivery: bool = False) -> bytes:
+def notification(family: str, text: str | None, event_id: str | None = None, redelivery: bool = False) -> bytes:
+    """text 是 None 時是貼圖（不是文字的訊息）。"""
     event = {
         "type": "message", "mode": "active", "timestamp": 1797638400000,
         "webhookEventId": event_id or next(_event_ids), "deliveryContext": {"isRedelivery": redelivery},
         "source": {"type": "user", "userId": FAMILY[family]},
-        "message": {"type": "text", "id": "100002", "text": text},
+        "message": {"type": "text", "id": "100002", "text": text} if text is not None
+        else {"type": "sticker", "id": "100003", "packageId": "1", "stickerId": "1"},
     }
     return json.dumps({"destination": "U-FAKE-OFFICIAL-ACCOUNT", "events": [event]}, ensure_ascii=False).encode()
 
@@ -130,10 +132,29 @@ def _replay(world, lab):
     world["response"] = post(lab, FAKE_INTERCEPTED_WEBHOOK.encode(), FAKE_INTERCEPTED_SIGNATURE)
 
 
-@when(parsers.re(r"LINE 送來(?P<family>家屬.)的「(?P<text>.+)」，簽章正確"))
+@when(parsers.re(r"LINE 送來(?P<family>家屬.|不認識的 LINE 使用者)的「(?P<text>.+)」，簽章正確"))
 def _line_sends(world, lab, family, text):
     body = notification(family, text)
     world["response"] = post(lab, body, line_sign(body, FAKE_LINE_CHANNEL_KEY))
+
+
+def line_post(lab, body: bytes):
+    return post(lab, body, line_sign(body, FAKE_LINE_CHANNEL_KEY))
+
+
+@when("LINE 送來沒有事件的測試通知，簽章正確")
+def _line_empty(world, lab):
+    world["response"] = line_post(lab, dump({"destination": "U-FAKE-OFFICIAL-ACCOUNT", "events": []}))
+
+
+@when(parsers.re(r"LINE 送來(?P<family>家屬.)的貼圖，簽章正確"))
+def _line_sticker(world, lab, family):
+    world["response"] = line_post(lab, notification(family, None))
+
+
+@when("送來一則用頻道密鑰正確簽章、但內容不是正確格式的通知")
+def _signed_garbage(world, lab):
+    world["response"] = line_post(lab, b'{"events": [{"type": "message"}]}')
 
 
 @when("LINE 標示「這是重送」，把同一則通知再送一次")
