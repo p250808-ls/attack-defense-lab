@@ -5,7 +5,7 @@
   // - 練習目標的埠「不轉出」（onAutoForward: ignore）：攻擊在 Codespace 的終端機裡打，不需要從外面連。
   // - 真的要轉出時，Codespaces 預設是私人（要登入 GitHub 才能連）；專案裡任何地方把埠設成公開，安全檢查都會擋下。
   "name": "資安攻防實證（演練環境）",
-  "image": "mcr.microsoft.com/devcontainers/python:1-3.12-bookworm",
+  "build": { "dockerfile": "Dockerfile" },
   "features": {
     // 在 Codespace 裡面跑 Docker（docker compose up 用）；容器的埠只綁這台 Codespace 的 127.0.0.1
     "ghcr.io/devcontainers/features/docker-in-docker:2": {}
