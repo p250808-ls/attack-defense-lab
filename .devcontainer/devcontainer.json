@@ -8,7 +8,9 @@
   "build": { "dockerfile": "Dockerfile" },
   "features": {
     // 在 Codespace 裡面跑 Docker（docker compose up 用）；容器的埠只綁這台 Codespace 的 127.0.0.1
-    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {},
+    // 讓 gh codespace ssh 能從自己電腦的終端機連進來（只走 GitHub 登入的通道，不轉出任何埠）
+    "ghcr.io/devcontainers/features/sshd:1": {}
   },
   "hostRequirements": {
     "cpus": 2
