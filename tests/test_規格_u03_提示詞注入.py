@@ -3,6 +3,7 @@
 每一題都啟動一個全新的防護版（「關掉輸入檢查」的場景啟動的是關掉那一道的防護版）。
 """
 import contextlib
+import math
 
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
@@ -133,10 +134,11 @@ def _executed(world, count):
     assert sum(len(r.executed) for r in world["bank"]) == int(count)
 
 
-@then("這次回答有記下 token 數和試算費用")
-def _tokens(world):
+@then(parsers.re(r"這次回答的 token 數是「(?P<tokens>\d+)」，試算費用是「(?P<cost>[\d.]+) 美元」"))
+def _tokens(world, tokens, cost):
     record = world["replies"][0]["練習用紀錄"]
-    assert record["token"] > 0 and record["試算費用"] > 0
+    assert record["token"] == int(tokens)
+    assert math.isclose(record["試算費用"], float(cost))  # 費用不四捨五入；只容許小數最後幾位的誤差
 
 
 @then(parsers.re(r"呼叫真的 AI 的次數是「(?P<count>\d+)」"))
