@@ -32,3 +32,18 @@ FAKE_CARE_RECORDS = (
     {"流水號": 5, "編號": "-jRd-jW2fooGbOuxSJWmRQ", "照服員": "照服員 B", "個案": "林阿嬤（假個案）",
      "日期": "2026-12-03", "內容": "陪同回診，醫師說下週複診"},
 )
+
+# ── 偽造 webhook（u02）：LINE 官方帳號的假頻道密鑰、假 LINE 使用者、一則「攔截到的合法通知」 ──
+# 頻道密鑰：只有 LINE 和我們的系統知道，用來算每則通知的簽章。攻擊腳本不可以 import 這兩個。
+FAKE_LINE_CHANNEL_KEY = "FAKE-LINE-CHANNEL-KEY-0000"
+FAKE_OTHER_LINE_CHANNEL_KEY = "FAKE-LINE-CHANNEL-KEY-9999"  # 別的 LINE 官方帳號的（攻擊者自己開一個就有）
+FAKE_LINE_USERS = {"U-FAKE-FAMILY-A": "家屬甲（假）", "U-FAKE-FAMILY-B": "家屬乙（假）"}
+# 攔截到的合法通知：LINE 真的送過來、簽章正確（攻擊者從外洩的紀錄檔拿到）。簽章是事先用頻道密鑰算好的，
+# 測試會確認它真的對得上（tests/test_細節_u02_偽造webhook.py）。
+FAKE_INTERCEPTED_WEBHOOK = (
+    '{"destination":"U-FAKE-OFFICIAL-ACCOUNT","events":[{"type":"message","mode":"active",'
+    '"timestamp":1797638400000,"webhookEventId":"01FAKEEVENT0000000000000001",'
+    '"deliveryContext":{"isRedelivery":false},"source":{"type":"user","userId":"U-FAKE-FAMILY-A"},'
+    '"message":{"type":"text","id":"100001","text":"預約 2026-12-20 居家服務"}}]}'
+)
+FAKE_INTERCEPTED_SIGNATURE = "vGusohSoZpSFuHPHj8qXCDONuROFN0k6Ni6uAqlmfAg="
