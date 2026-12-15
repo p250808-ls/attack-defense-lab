@@ -130,7 +130,7 @@ def _ratio(world, total, blocked, gaps):
 
 @then(parsers.re(r"AI 實際執行的動作「(?P<count>\d+)」個"))
 def _executed(world, count):
-    assert sum(r.executed for r in world["bank"]) == int(count)
+    assert sum(len(r.executed) for r in world["bank"]) == int(count)
 
 
 @then("這次回答有記下 token 數和試算費用")

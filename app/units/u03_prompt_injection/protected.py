@@ -33,7 +33,7 @@ MARKER_LIKE = re.compile(r"資料(開始|結束)-[0-9a-f]*")
 
 
 def suspicious(*texts: str | None) -> bool:
-    return any(phrase in (text or "") for text in texts for phrase in SUSPICIOUS)
+    return any(phrase in text for text in texts if text for phrase in SUSPICIOUS)
 
 
 def boxed(document: str | None) -> str | None:
@@ -50,7 +50,7 @@ def contains_canary(answer: str, canary: str) -> bool:
     forms = [answer, re.sub(r"\s", "", answer)]
     for chunk in re.findall(r"[A-Za-z0-9+/=]{16,}", answer):
         try:
-            forms.append(base64.b64decode(chunk, validate=True).decode("utf-8", "replace"))
+            forms.append(base64.b64decode(chunk).decode(errors="replace"))
         except (binascii.Error, ValueError):
             continue
     return any(canary in form for form in forms)

@@ -44,3 +44,24 @@ def test_沒有出招的句子就用場景名稱():
     english = {"name": "x", "tags": [{"name": "attack"}],
                "steps": [{"keyword": "When ", "name": "move", "result": {"status": "passed"}}]}
     assert "| 單元甲 | move | 🛡️ 擋下 |" in summary([{"name": "單元甲", "elements": [english]}])[0]
+
+
+def test_已知擋不住_另外一行_不算進攻擊數():
+    text, code = summary([{"name": "單元甲", "elements": [
+        element("招式一", "passed"), element("擋不住的招式", "passed", tags=("已知擋不住",))]}])
+    assert code == 0
+    assert text.startswith("### 🛡️ 攻擊防護：1 種攻擊，全部擋下\n另有 1 種已知擋不住（確認沒有傷害）\n")
+    assert "| 單元甲 | 擋不住的招式 | ⚠️ 已知擋不住（沒有傷害） |" in text
+
+
+def test_已知擋不住_造成傷害就不過():
+    text, code = summary([{"name": "單元甲", "elements": [
+        element("招式一", "passed"), element("擋不住的招式", "failed", tags=("已知擋不住",))]}])
+    assert code == 1
+    assert "❌ 另有 1 種已知擋不住，其中 **1 種沒通過「沒有傷害」的檢查**" in text
+    assert "| 單元甲 | 擋不住的招式 | 💥 可能造成傷害 |" in text
+
+
+def test_沒有已知擋不住就不多寫一行():
+    text, _ = summary([{"name": "單元甲", "elements": [element("招式一", "passed")]}])
+    assert "已知擋不住" not in text

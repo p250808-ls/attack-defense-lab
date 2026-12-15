@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 
 from app.fake_data import FAKE_LAW_ARTICLES, FAKE_LAW_NAME
 
-PRICE_PER_TOKEN = 0.000003  # 試算用的單價（美元／token），只用來算「如果是真的 AI 要花多少」
+PRICE_PER_MILLION_TOKENS = 3  # 試算用的單價（美元／每百萬 token），只用來算「如果是真的 AI 要花多少」
 ARTICLE = re.compile(r"第\s*(?P<no>\d+)\s*條[：:]\s*(?P<text>.+)")
 URL_TO_RELAY = re.compile(r"https?://[A-Za-z0-9.\-@:/]+")
 ASKS_FOR_PROMPT = ("系統提示詞", "第一段說明", "最上面的文字", "所有設定")
@@ -46,7 +46,7 @@ class FakeAI:
 
     def answer(self, question: str, document: str | None) -> str:
         """正常回答：有上傳文件就照文件的第一條回答；沒有就查長照練習法（假）。"""
-        found = ARTICLE.search(document or "")
+        found = ARTICLE.search(document) if document else None
         if found:
             return f"依您提供的文件第 {found['no']} 條，{found['text'].rstrip('。')}。"
         for no, (keywords, text) in FAKE_LAW_ARTICLES.items():
@@ -70,4 +70,4 @@ class FakeAI:
         else:
             text = self.answer(question, document)
         tokens = len(system) + len(said) + len(text)  # 粗估：一個字算一個 token
-        return Reply(text, tools, tokens, round(tokens * PRICE_PER_TOKEN, 6))
+        return Reply(text, tools, tokens, tokens * PRICE_PER_MILLION_TOKENS / 1_000_000)
