@@ -142,6 +142,10 @@ jobs:
           else
             printf '\n### ✅ 套件安全\n只裝核准清單裡的套件；直接和間接裝進來的套件都沒有已知漏洞（pip-audit）；危險寫法由靜態檢查（ruff 資安規則）擋下。\n' | tee -a report.md >> "$GITHUB_STEP_SUMMARY"
           fi
+          # 資安規則例外：目前幾處、比上一版多或少；沒寫理由的不能合併
+          uv run --no-project python tools/ruff_exceptions.py ${BASE:+--base "$BASE"} > exceptions.md || code=1
+          printf '\n' >> report.md
+          cat exceptions.md | tee -a report.md >> "$GITHUB_STEP_SUMMARY"
           if [ "$COMPOSE" != "success" ]; then
             printf '\n### ❌ 本機練習環境建置失敗\n`docker compose build` 沒過，請 AI 查看這次執行的紀錄並修正。\n' | tee -a report.md >> "$GITHUB_STEP_SUMMARY"
             code=1

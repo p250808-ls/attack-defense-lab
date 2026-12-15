@@ -12,6 +12,8 @@
 6. 不可以接真的 AI（不裝、不 import 真的 AI 套件，不寫真的 AI 網址）
 7. 每個攻擊單元開頭都有法律提醒（攻擊腳本、單元說明、網站頁面）
 8. 攻擊腳本只能用 safe_client 連線（只能連本機），不可以自己 import 連線工具
+10. Codespaces 轉出的埠只能是私人：設定或指令裡出現 public、org 就擋下
+    （Codespaces 沒辦法在設定檔裡把埠「鎖」成私人，預設是私人；這條檢查確保專案裡沒有任何地方把它改掉）
 9. 只能裝核准過的套件（app/safety/approved.py），不可以隨便引入
    （危險的寫法由 ruff 的資安規則檢查；套件的已知漏洞由 CI 的 pip-audit 掃描）
 """
@@ -53,7 +55,16 @@ REAL_AI_PACKAGES = frozenset({
     "langchain-openai", "langchain-anthropic", "groq",
 })
 REAL_AI_HOSTS = ("api.anthropic.com", "api.openai.com", "generativelanguage.googleapis.com")
-NETWORK_MODULES = frozenset({"httpx", "requests", "urllib", "socket", "aiohttp", "http"})
+# 攻擊腳本不可以自己 import 的模組：凡是能連網路（或叫別的程式去連）的都算
+NETWORK_MODULES = frozenset({
+    "httpx", "requests", "urllib", "urllib3", "socket", "socketserver", "aiohttp", "http", "asyncio", "ssl",
+    "ftplib", "smtplib", "poplib", "imaplib", "xmlrpc", "websocket", "websockets", "pycurl", "subprocess",
+})
+DYNAMIC_IMPORT = "__import__"
+# Codespaces 埠的公開程度：設定檔裡的 "visibility"，或 gh 指令的 ports visibility（埠號:公開程度）
+PORT_VISIBILITY_SETTING = re.compile(r'"visibility"\s*:\s*"(?P<value>[^"]*)"')
+PORT_VISIBILITY_COMMAND = re.compile(r"gh\s+codespace\s+ports\s+visibility\b(?P<args>[^\n]*)")
+PORT_NOT_PRIVATE = re.compile(r":\s*(public|org)\b")
 HEAD = 2000  # 「開頭」：法律提醒要出現在檔案的前 2000 個字裡
 
 
@@ -217,9 +228,24 @@ def check_attack_scripts(root: Path) -> list[str]:
         rel = path.relative_to(root).as_posix()
         if "from app.safety.localhost import" not in text or "safe_client" not in text:
             problems.append(f"{rel} 沒有用 safe_client 連線：攻擊腳本只能透過它連本機的練習目標")
-        for module in sorted(_imports(text) & NETWORK_MODULES):
+        modules = _imports(text)
+        for module in sorted(modules & NETWORK_MODULES):
             problems.append(f"{rel} 自己 import 了連線工具 {module}：攻擊腳本只能用 safe_client（只能連本機）")
+        if "importlib" in modules:
+            problems.append(f"{rel} 不可以動態載入模組（importlib）：會繞過「不可以自己 import 連線工具」的檢查")
+        if _uses_dynamic_import(text):
+            problems.append(f"{rel} 不可以動態載入模組（__import__）：會繞過「不可以自己 import 連線工具」的檢查")
     return problems
+
+
+def _uses_dynamic_import(source: str) -> bool:
+    """有沒有用到 __import__（直接呼叫，或寫成字串再用 getattr 拿出來）。"""
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Name) and node.id == DYNAMIC_IMPORT:
+            return True
+        if isinstance(node, ast.Constant) and node.value == DYNAMIC_IMPORT:
+            return True
+    return False
 
 
 def check_packages(root: Path) -> list[str]:
@@ -229,12 +255,26 @@ def check_packages(root: Path) -> list[str]:
             for name in _packages(root) if name not in APPROVED]
 
 
+def check_ports(root: Path) -> list[str]:
+    """10. Codespaces 轉出的埠只能是私人。"""
+    problems = []
+    for path in _files(root):
+        text = _text(path)
+        rel = path.relative_to(root).as_posix()
+        in_devcontainer = path.relative_to(root).parts[0] == ".devcontainer"
+        settings = PORT_VISIBILITY_SETTING.finditer(text) if in_devcontainer else []
+        bad = [m["value"] for m in settings if m["value"] != "private"]
+        bad += [m[1] for c in PORT_VISIBILITY_COMMAND.finditer(text) for m in PORT_NOT_PRIVATE.finditer(c["args"])]
+        problems += [f"{rel} 把埠設成 {value}：轉出的埠只能是私人（private），要登入 GitHub 才能連" for value in bad]
+    return problems
+
+
 def check_all(root: Path, deploy: str = "site") -> list[str]:
     root = Path(root)
     return [
         *check_deploy(root, deploy), *check_vulnerable_marked(root), *check_compose(root), *check_ci(root),
         *check_secrets(root), *check_real_ai(root), *check_legal(root), *check_attack_scripts(root),
-        *check_packages(root),
+        *check_packages(root), *check_ports(root),
     ]
 
 

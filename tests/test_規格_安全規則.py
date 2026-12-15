@@ -162,6 +162,19 @@ def _long_port(root, ip):
           f"services:\n  lab:\n    image: lab\n    ports:\n      - target: 8000\n        host_ip: {ip}\n")
 
 
+@given(parsers.re(r"Codespaces 設定把埠設成「(?P<visibility>[^」]+)」"))
+def _port_visibility(root, visibility):
+    write(root, ".devcontainer/devcontainer.json",
+          '{\n  // 練習目標\n  "portsAttributes": {"8001": {"label": "lab", "visibility": "' + visibility + '"}}\n}\n')
+
+
+@given(parsers.re(r"檔案「(?P<path>[^」]+)」用指令把埠「(?P<port>[^」]+)」設成「(?P<visibility>[^」]+)」"))
+def _port_command(root, path, port, visibility):
+    # 指令在執行時才組出來，不寫在專案檔案裡（不然安全檢查會擋下這支測試自己）
+    command = " ".join(["gh", "codespace", "ports", "visibility", f"8000:private {port}:{visibility}"])
+    write(root, path, f"# 分享給同事\n{command}\n")
+
+
 @given("本機一鍵啟動用了 host 網路")
 def _host_network(root):
     write(root, "docker-compose.yml", "services:\n  lab:\n    image: lab\n    network_mode: host\n")
@@ -200,6 +213,11 @@ def _page_without_notice(root, unit):
 @given(parsers.re(r"攻擊單元「(?P<unit>[^」]+)」的攻擊腳本自己 import 了「(?P<module>[^」]+)」"))
 def _own_network(root, unit, module):
     make_unit(root, unit, attack_text=GOOD_ATTACK + f"import {module}\n")
+
+
+@given(parsers.re(r"攻擊單元「(?P<unit>[^」]+)」的攻擊腳本寫著「(?P<code>.+)」"))
+def _attack_code(root, unit, code):
+    make_unit(root, unit, attack_text=GOOD_ATTACK + code + "\n")
 
 
 @given(parsers.re(r"攻擊單元「(?P<unit>[^」]+)」的攻擊腳本沒有用 safe_client"))

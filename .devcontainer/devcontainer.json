@@ -1,0 +1,29 @@
+{
+  // 資安攻防實證的 Codespaces 演練環境：用瀏覽器開，就能在雲端 docker compose up 一鍵啟動。
+  // 安全規則：
+  // - 練習目標和攻擊腳本都在這一台 Codespace 裡，用 127.0.0.1 互連（攻擊腳本只能連本機）。
+  // - 練習目標的埠「不轉出」（onAutoForward: ignore）：攻擊在 Codespace 的終端機裡打，不需要從外面連。
+  // - 真的要轉出時，Codespaces 預設是私人（要登入 GitHub 才能連）；專案裡任何地方把埠設成公開，安全檢查都會擋下。
+  "name": "資安攻防實證（演練環境）",
+  "image": "mcr.microsoft.com/devcontainers/python:1-3.12-bookworm",
+  "features": {
+    // 在 Codespace 裡面跑 Docker（docker compose up 用）；容器的埠只綁這台 Codespace 的 127.0.0.1
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "hostRequirements": {
+    "cpus": 2
+  },
+  // uv 從 PyPI 安裝（核准過的工具）；再裝好專案需要的套件
+  "postCreateCommand": "python -m pip install --user --quiet uv && uv sync --group dev",
+  "forwardPorts": [],
+  "portsAttributes": {
+    "8001": { "label": "u00 漏洞版（不轉出）", "onAutoForward": "ignore" },
+    "8002": { "label": "u00 防護版（不轉出）", "onAutoForward": "ignore" }
+  },
+  // 其他埠（之後新增的單元）一樣不自動轉出
+  "otherPortsAttributes": { "onAutoForward": "ignore" },
+  "customizations": {
+    "codespaces": { "openFiles": ["README.md"] },
+    "vscode": { "extensions": ["ms-python.python"] }
+  }
+}

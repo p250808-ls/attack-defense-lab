@@ -116,7 +116,7 @@ def writes_somewhere(tokens: list[str]) -> bool:
         nxt = tokens[i + 1] if i + 1 < len(tokens) else ""
         if token in REDIRECTS and nxt != "/dev/null":
             return True
-        if token == ">&" and not nxt.isdigit():
+        if token == ">&" and not nxt.isdigit():  # noqa: S105  token 是指令的一小段，不是密碼
             return True
     return False
 
