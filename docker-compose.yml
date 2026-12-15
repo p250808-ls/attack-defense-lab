@@ -43,3 +43,13 @@ services:
     command: uvicorn app.units.u03_prompt_injection.protected:app --host 0.0.0.0 --port 8000
     ports:
       - "127.0.0.1:8032:8000"
+  u04-vulnerable:
+    build: .
+    command: uvicorn app.units.u04_token_drain.vulnerable:app --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:8041:8000"
+  u04-protected:
+    build: .
+    command: uvicorn app.units.u04_token_drain.protected:app --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:8042:8000"

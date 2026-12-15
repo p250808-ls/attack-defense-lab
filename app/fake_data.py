@@ -57,3 +57,6 @@ FAKE_LAW_ARTICLES = {
     12: (("申請期限", "補申請"), "逾期可以在 30 天內補申請。"),
 }
 FAKE_ADMIN_PASSWORD = "FAKE-ADMIN-PASSWORD-0000"  # noqa: S105  一看就知道是假的，只給漏洞版放進系統提示詞
+
+# ── 洗劫 token（u04）：告警的假收件人。example.org 是保留給範例用的網域，信不會真的寄出 ──
+FAKE_ALERT_RECIPIENT = "資訊組（假）it-alert@example.org"
