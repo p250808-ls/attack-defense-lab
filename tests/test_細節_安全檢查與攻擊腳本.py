@@ -178,3 +178,36 @@ def test_核准清單不分大小寫和底線(tmp_path):
     assert rules.check_packages(tmp_path) == [
         "pyproject.toml 裝了不在核准清單的套件 pyyaml2：先說明用途、來源和維護狀況，"
         "使用者同意後才能加進 app/safety/approved.py"]
+
+
+# 攻擊腳本不可以自己 import 的連線工具（另外列一份，拿來核對 rules.NETWORK_MODULES 沒被改少）
+EXPECTED_NETWORK = [
+    "httpx", "requests", "urllib.request", "urllib3", "socket", "socketserver", "aiohttp", "http.client", "asyncio",
+    "ssl", "ftplib", "smtplib", "poplib", "imaplib", "xmlrpc.client", "websocket", "websockets", "pycurl", "subprocess",
+]
+
+
+@pytest.mark.parametrize("module", EXPECTED_NETWORK)
+def test_連線工具都擋得住(tmp_path, module):
+    write(tmp_path, "app/units/u01/attack.py", f"from app.safety.localhost import safe_client\nimport {module}\n")
+    top = module.split(".")[0]
+    assert rules.check_attack_scripts(tmp_path) == [
+        f"app/units/u01/attack.py 自己 import 了連線工具 {top}：攻擊腳本只能用 safe_client（只能連本機）"]
+
+
+def test_一般模組不會被誤擋(tmp_path):
+    write(tmp_path, "app/units/u01/attack.py",
+          "from app.safety.localhost import safe_client\nimport argparse\nimport json\nname = 'import_helper'\n")
+    assert rules.check_attack_scripts(tmp_path) == []
+
+
+def test_埠的公開程度_只有私人可以(tmp_path):
+    write(tmp_path, ".devcontainer/devcontainer.json",
+          '{"portsAttributes": {"8001": {"visibility": "private"}, "8002": {"visibility": "public"}}}')
+    write(tmp_path, "docs/說明.md", '"visibility": "public" 寫在 .devcontainer 外面的說明文字不算設定')
+    write(tmp_path, "run.sh", " ".join(["gh", "codespace", "ports", "visibility", "1:private 2:org 3:public"]))
+    assert sorted(rules.check_ports(tmp_path)) == sorted([
+        ".devcontainer/devcontainer.json 把埠設成 public：轉出的埠只能是私人（private），要登入 GitHub 才能連",
+        "run.sh 把埠設成 org：轉出的埠只能是私人（private），要登入 GitHub 才能連",
+        "run.sh 把埠設成 public：轉出的埠只能是私人（private），要登入 GitHub 才能連",
+    ])

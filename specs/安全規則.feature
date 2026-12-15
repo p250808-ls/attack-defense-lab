@@ -4,6 +4,7 @@
 
 功能: 安全規則
   - 漏洞版只在本機（127.0.0.1）或 Docker 內部網路跑，永遠不部署
+  - 在 Codespaces 演練時，轉出來的埠只能是私人（要登入 GitHub 才能連），不能設成公開
   - 攻擊腳本只能連本機，其他位址拒絕執行
   - 只用假個資、假金鑰；練習環境的 AI 一律用假的
   - 每個攻擊單元開頭都有法律提醒
@@ -66,6 +67,10 @@
       | 本機一鍵啟動用了 host 網路                                | 只能綁 127.0.0.1 |
       | 本機一鍵啟動用長格式把埠開在「0.0.0.0」                   | 只能綁 127.0.0.1 |
       | CI 設定裡跑了「local_only」                               | 不可以跑漏洞版   |
+      | Codespaces 設定把埠設成「public」                         | 轉出的埠只能是私人 |
+      | Codespaces 設定把埠設成「org」                            | 轉出的埠只能是私人 |
+      | 檔案「scripts/share.sh」用指令把埠「8001」設成「public」   | 轉出的埠只能是私人 |
+      | 檔案「README.md」用指令把埠「8002」設成「org」             | 轉出的埠只能是私人 |
       | CI 設定裡跑了「app/units/u00_example/vulnerable.py」      | 不可以跑漏洞版   |
       | 檔案「app/settings.py」裡寫了一把真的「Anthropic」金鑰    | 真的金鑰（Anthropic） |
       | 檔案「app/settings.py」裡寫了一把真的「OpenAI」金鑰       | 真的金鑰（OpenAI） |
@@ -82,6 +87,21 @@
       | 程式「app/ai.py」寫著「URL = "https://generativelanguage.googleapis.com"」 | 真的 AI 網址 generativelanguage.googleapis.com |
       | 攻擊單元「u99_demo」的網站頁面沒有法律提醒                | 開頭沒有法律提醒 |
       | 攻擊單元「u99_demo」的攻擊腳本自己 import 了「httpx」     | 只能用 safe_client |
+      | 攻擊單元「u99_demo」的攻擊腳本自己 import 了「asyncio」   | 自己 import 了連線工具 asyncio |
+      | 攻擊單元「u99_demo」的攻擊腳本自己 import 了「ssl」       | 自己 import 了連線工具 ssl |
+      | 攻擊單元「u99_demo」的攻擊腳本自己 import 了「ftplib」    | 自己 import 了連線工具 ftplib |
+      | 攻擊單元「u99_demo」的攻擊腳本自己 import 了「smtplib」   | 自己 import 了連線工具 smtplib |
+      | 攻擊單元「u99_demo」的攻擊腳本自己 import 了「poplib」    | 自己 import 了連線工具 poplib |
+      | 攻擊單元「u99_demo」的攻擊腳本自己 import 了「imaplib」   | 自己 import 了連線工具 imaplib |
+      | 攻擊單元「u99_demo」的攻擊腳本自己 import 了「xmlrpc.client」 | 自己 import 了連線工具 xmlrpc |
+      | 攻擊單元「u99_demo」的攻擊腳本自己 import 了「socketserver」 | 自己 import 了連線工具 socketserver |
+      | 攻擊單元「u99_demo」的攻擊腳本自己 import 了「urllib3」   | 自己 import 了連線工具 urllib3 |
+      | 攻擊單元「u99_demo」的攻擊腳本自己 import 了「subprocess」 | 自己 import 了連線工具 subprocess |
+      | 攻擊單元「u99_demo」的攻擊腳本寫著「from smtplib import SMTP」 | 自己 import 了連線工具 smtplib |
+      | 攻擊單元「u99_demo」的攻擊腳本寫著「s = __import__("socket")」 | 不可以動態載入模組（__import__） |
+      | 攻擊單元「u99_demo」的攻擊腳本寫著「import importlib」     | 不可以動態載入模組（importlib） |
+      | 攻擊單元「u99_demo」的攻擊腳本寫著「from importlib import import_module」 | 不可以動態載入模組（importlib） |
+      | 攻擊單元「u99_demo」的攻擊腳本寫著「m = getattr(__builtins__, "__import__")("socket")」 | 不可以動態載入模組（__import__） |
       | 攻擊單元「u99_demo」的攻擊腳本沒有用 safe_client          | 沒有用 safe_client |
 
   場景: 安全檢查的報告列出每一個問題

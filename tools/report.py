@@ -62,7 +62,8 @@ KEYWORDS = re.compile(r"^\s*(假設|當|那麼|而且|並且|但是|Given|When|T
 
 
 def _git(root: str, *args: str) -> str | None:
-    done = subprocess.run(["git", "-c", "core.quotepath=false", *args], cwd=root, capture_output=True, text=True)
+    done = subprocess.run(["git", "-c", "core.quotepath=false", *args],  # noqa: S603, S607  只執行固定的 git 指令
+                          cwd=root, capture_output=True, text=True)
     return done.stdout if done.returncode == 0 else None
 
 
@@ -200,7 +201,8 @@ def junit_skipped(path: str | None) -> list[str]:
     if not path:
         return []
     return [re.sub(r"^test_", "", case.get("name", ""))
-            for case in ET.parse(path).getroot().iter("testcase") if case.find("skipped") is not None]
+            for case in ET.parse(path).getroot().iter("testcase")  # noqa: S314  只讀自己 pytest 產生的 XML
+            if case.find("skipped") is not None]
 
 
 def junit_failures(path: str | None) -> dict[str, str]:
@@ -208,7 +210,7 @@ def junit_failures(path: str | None) -> dict[str, str]:
     if not path:
         return {}
     failures = {}
-    for case in ET.parse(path).getroot().iter("testcase"):
+    for case in ET.parse(path).getroot().iter("testcase"):  # noqa: S314  只讀自己 pytest 產生的 XML
         for tag in ("failure", "error"):
             node = case.find(tag)
             if node is not None:

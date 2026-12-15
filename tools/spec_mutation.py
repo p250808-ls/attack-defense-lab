@@ -251,7 +251,7 @@ def bound_features(project: Path) -> dict[Path, dict]:
                "PYTHONPATH": os.pathsep.join(filter(None, [tmp, os.environ.get("PYTHONPATH")]))}
         command = [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider",
                    "-p", "_spec_mutation_probe"]
-        subprocess.run(command, cwd=project, capture_output=True, text=True, env=env, timeout=600)
+        subprocess.run(command, cwd=project, capture_output=True, text=True, env=env, timeout=600)  # noqa: S603  固定的 pytest 指令
         if not out.is_file():
             raise RuntimeError("問不到 pytest 接上了哪些規格（收集測試失敗）")
         found: dict[Path, dict] = {}
@@ -278,7 +278,7 @@ def run_one(copy: Path, feature: Path, test: Path, text: str) -> str:
     original = target.read_text(encoding="utf-8")
     target.write_text(text, encoding="utf-8")
     try:
-        done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-x", "-rf", "-p", "no:cacheprovider", str(test)],
+        done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-x", "-rf", "-p", "no:cacheprovider", str(test)],  # noqa: S603  固定的 pytest 指令
                               cwd=copy, capture_output=True, text=True, timeout=300,
                               env={**os.environ, "COLUMNS": "100000"})   # 失敗摘要不要截斷（場景名稱很長時）
         if done.returncode == 0:

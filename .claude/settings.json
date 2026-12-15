@@ -21,7 +21,9 @@
       "Edit(/app/legal.py)",
       "Edit(/tools/attack_summary.py)",
       "Edit(/docker-compose.yml)",
-      "Edit(/Dockerfile)"
+      "Edit(/Dockerfile)",
+      "Edit(/tools/ruff_exceptions.py)",
+      "Edit(/.devcontainer/**)"
     ]
   },
   "hooks": {

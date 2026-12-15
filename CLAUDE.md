@@ -19,8 +19,13 @@ CI 每次都跑）；檢查沒過不可以合併。**不可以為了讓功能做
    `127.0.0.1:主機埠:容器埠`。每個漏洞版程式叫 `vulnerable.py`，開頭標上 `LAB-VULNERABLE`。
    公開網站（`site/`）只能放靜態網頁檔和錄好的示範，不能有任何程式或後端。
 2. **CI 只打防護版。** 漏洞版的前後對照放在 `local_only/`，只在自己電腦上跑；CI 設定不可以提到它或漏洞版。
+   **在 Codespaces 演練時**，練習目標和攻擊腳本都在同一台 Codespace 裡用 127.0.0.1 互連；練習目標的埠不轉出
+   （`.devcontainer/devcontainer.json` 的 onAutoForward: ignore）。轉出的埠只能是私人：Codespaces 沒辦法在設定檔裡鎖死，
+   所以專案裡任何地方把埠設成 public 或 org（設定檔或 gh 指令），安全檢查都會擋下。
 3. **攻擊腳本只能連本機。** 攻擊腳本一律用 `app/safety/localhost.py` 的 `safe_client` 連線（127.0.0.1、localhost、::1），
-   不可以自己 import httpx、requests、socket 這類連線工具；其他位址拒絕執行，中途改連別的網址也送不出去。
+   不可以自己 import 能連網路的模組（httpx、requests、socket、asyncio、ssl、ftplib、smtplib、subprocess……，清單在
+   `app/safety/rules.py` 的 NETWORK_MODULES），也不可以用 `__import__`、`importlib` 動態載入模組；
+   其他位址拒絕執行，中途改連別的網址也送不出去。
 4. **只用假資料。** 假個資、假帳號、假金鑰放在 `app/fake_data.py`；不可以放真實個案資料，連暫時 commit 也不行。
    測試需要「格式像真的」金鑰或身分證號時，在執行時才組出來、只寫進暫存資料夾。
 5. **練習環境的 AI 一律用假的。** 只計算 token 數和費用，不呼叫真的 API；不可以安裝或 import 真的 AI 套件（anthropic、openai……）。
@@ -29,8 +34,11 @@ CI 每次都跑）；檢查沒過不可以合併。**不可以為了讓功能做
 7. **不可以隨便引入不安全的套件或寫法。** 三道檢查：
    - 只能裝 `app/safety/approved.py` 核准清單裡的套件。要加新套件，先跟使用者說明用途、為什麼標準函式庫做不到、
      來源（PyPI 正式名稱，小心名字很像的假套件）和維護狀況，使用者同意後才加。
-   - 危險的寫法（eval、pickle、shell=True、yaml.load、弱雜湊、寫死的密碼……）由 ruff 的資安規則（`S`）擋下；
-     例外寫在 `pyproject.toml` 的 per-file-ignores，每條都要寫理由，新增例外先問使用者。漏洞版是唯一可以故意寫不安全的地方。
+   - 危險的寫法（eval、pickle、shell=True、yaml.load、弱雜湊、寫死的密碼……）由 ruff 的資安規則（`S`）擋下。
+     **例外不能悄悄變多**：新增任何例外前先問使用者；例外一律寫在那一行（`# noqa: 規則代號  理由`），不要整個檔案排除。
+     整個資料夾的例外只有三條（tests 的 assert 和假資料亂數、local_only 的 assert、漏洞版）。
+     中文報表會寫「資安規則例外：目前 N 處」和比上一版多或少；沒寫理由的例外不能合併（`tools/ruff_exceptions.py`）。
+     漏洞版是唯一可以故意寫不安全的地方。
    - 直接和間接裝進來的套件，CI 都用 pip-audit 掃已知漏洞；有漏洞就升級到修好的版本，不可以加進忽略清單來過關。
 8. **不打機構真的在運作的系統**，即使是自己做的也一樣（這條沒辦法自動檢查，靠第 3 條的「只能連本機」間接擋住）。
    要示範自己的系統，就複製一份只有假資料的練習環境。
@@ -111,6 +119,7 @@ docker compose up -d                                                           #
 - `app/units/`：攻擊單元（漏洞版、防護版、攻擊腳本、說明）
 - `app/safety/`：安全規則的自動檢查（關卡）；`app/fake_data.py`：假資料；`app/legal.py`：法律提醒
 - `site/`：公開網站（純靜態，只放錄好的示範）
+- `.devcontainer/`：Codespaces 演練環境；`docs/規劃.md`：題目清單、安全規則、分階段表
 - `docker-compose.yml`、`Dockerfile`：本機練習環境（只綁 127.0.0.1）
 - `tools/report.py`：中文報表；`tools/spec_mutation.py`：規格變異測試；`tools/attack_summary.py`：攻擊防護報表；
   `.github/workflows/ci.yml`：自動關卡
