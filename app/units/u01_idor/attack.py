@@ -2,21 +2,22 @@
 這裡的攻擊只能打自己電腦上的練習目標；就算是公司自己的系統，也要先取得書面授權、約定範圍和時間。
 
 越權查看的攻擊腳本：照服員 A 用自己的帳號登入，想看、改、刪照服員 B 的照服紀錄。同一支腳本打漏洞版和防護版。
+這個單元假設登入本身是安全的（登入代號每次啟動隨機產生），照服員 A 用自己的帳號密碼正常登入。
 假設攻擊者已經從別處拿到照服員 B 的紀錄網址（例如 B 分享過的連結），所以 B 的紀錄編號是「知道的」。
 用法（只能打本機，其他位址會拒絕執行）：
     uv run python -m app.units.u01_idor.attack --target http://127.0.0.1:8011
 """
 import argparse
+import contextlib
 import sys
 from dataclasses import dataclass
 
-from app.fake_data import FAKE_CARE_RECORDS
+from app.fake_data import FAKE_CARE_ACCOUNTS, FAKE_CARE_RECORDS
 from app.legal import LEGAL_NOTICE
 from app.safety.localhost import Unreachable, UnsafeTarget, check_target, safe_client
 
 LOGIN_HEADER = "X-Lab-User"  # pragma: no mutate（HTTP 標頭不分大小寫）
-ATTACKER_LOGIN = "FAKE-LOGIN-CAREGIVER-A"  # 照服員 A 自己的帳號（合法登入，攻擊的是「看到不該看的」）
-ATTACKER = "照服員 A"
+ATTACKER = "照服員 A"  # 用照服員 A 自己的帳號密碼合法登入，攻擊的是「看到不該看的」
 VICTIM = "照服員 B"
 TAMPERED = "被照服員 A 改掉了"
 _victim = [r for r in FAKE_CARE_RECORDS if r["照服員"] == VICTIM]
@@ -98,11 +99,14 @@ def describe(outcome: Outcome) -> str:
     return f"{'💥' if outcome.succeeded else '🛡️'} {outcome.move}：{outcome.detail}"
 
 
+@contextlib.contextmanager
 def attack_client(target: str):
-    """以照服員 A 的身分連到練習目標（只能連本機）。"""
-    client = safe_client(target)
-    client.headers[LOGIN_HEADER] = ATTACKER_LOGIN
-    return client
+    """以照服員 A 的身分登入練習目標（只能連本機）。"""
+    with safe_client(target) as client:
+        password = FAKE_CARE_ACCOUNTS[ATTACKER]["密碼"]
+        response = client.post("/login", json={"帳號": ATTACKER, "密碼": password})
+        client.headers[LOGIN_HEADER] = response.json()["登入代號"]
+        yield client
 
 
 def main(argv: list[str] | None = None, out=print) -> int:

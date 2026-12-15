@@ -15,7 +15,6 @@ from tests.lab_server import serve
 
 scenarios("../specs/u01_越權查看.feature")
 
-LOGINS = {account["名稱"]: login for login, account in FAKE_CARE_ACCOUNTS.items()}
 
 
 def records_of(caregiver: str) -> list[dict]:
@@ -27,9 +26,15 @@ B_FIRST = records_of("照服員 B")[0]["編號"]
 
 @pytest.fixture
 def lab():
+    """全新的防護版，每個帳號都用自己的帳號密碼登入一次，記下拿到的登入代號。"""
     app = protected.create_app()
-    with serve(app) as url:
-        yield {"url": url, "app": app}
+    with serve(app) as url, safe_client(url) as client:
+        tokens = {}
+        for name, account in FAKE_CARE_ACCOUNTS.items():
+            response = client.post("/login", json={"帳號": name, "密碼": account["密碼"]})
+            assert response.status_code == 200, response.text
+            tokens[name] = response.json()["登入代號"]
+        yield {"url": url, "app": app, "tokens": tokens}
 
 
 @pytest.fixture
@@ -38,7 +43,7 @@ def world():
 
 
 def call(lab, who: str | None, method: str, path: str, **kwargs):
-    headers = {LOGIN_HEADER: LOGINS[who]} if who else {}
+    headers = {LOGIN_HEADER: lab["tokens"][who]} if who else {}
     with safe_client(lab["url"]) as client:
         return client.request(method, path, headers=headers, **kwargs)
 
@@ -53,7 +58,7 @@ def listed(lab, who: str, **params) -> list[dict]:
 
 @given(parsers.re(r"(?P<who>.+?)\s*已經登入防護版"))
 def _login(world, who):
-    assert who in LOGINS
+    assert who in FAKE_CARE_ACCOUNTS
     world["who"] = who
 
 
@@ -100,6 +105,29 @@ def _tamper(world, lab, content):
 @when("照服員 A 用照服員 B 的紀錄編號刪除紀錄")
 def _remove(world, lab):
     world["response"] = call(lab, "照服員 A", "DELETE", f"/records/{B_FIRST}")
+
+
+@when(parsers.re(r"照服員 A 用猜的照服員 B 登入代號「(?P<guess>.+)」打開照服員 B 的紀錄"))
+def _guess_login(world, lab, guess):
+    with safe_client(lab["url"]) as client:
+        world["response"] = client.get(f"/records/{B_FIRST}", headers={LOGIN_HEADER: guess})
+
+
+@when(parsers.re(r"甲據點督導用照服員 B 的紀錄編號把內容改成「(?P<content>.+)」"))
+def _supervisor_edit(world, lab, content):
+    assert world["who"] == "甲據點督導"
+    world["response"] = call(lab, "甲據點督導", "PUT", f"/records/{B_FIRST}", json={"內容": content})
+
+
+@when("照服員 A 刪除自己的第一筆紀錄")
+def _delete_own(world, lab):
+    own = listed(lab, "照服員 A")[0]["編號"]
+    world["response"] = call(lab, "照服員 A", "DELETE", f"/records/{own}")
+
+
+@then(parsers.re(r"照服員 A 仍有「(?P<count>\d+)」筆紀錄"))
+def _own_count(world, lab, count):
+    assert len(listed(lab, "照服員 A")) == int(count)
 
 
 @when("檢查防護版所有紀錄的編號")

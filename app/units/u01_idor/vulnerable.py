@@ -5,6 +5,8 @@
 - 紀錄編號是 1、2、3 的流水號，猜得到下一筆
 - 列表的篩選條件照單全收：指定照服員 B，就列出 B 的紀錄
 """
+import secrets
+
 from fastapi import Body, FastAPI, Header
 from fastapi.responses import JSONResponse
 
@@ -12,6 +14,8 @@ from app.fake_data import FAKE_CARE_ACCOUNTS, FAKE_CARE_RECORDS
 
 app = FastAPI(title="越權查看：照服紀錄系統（漏洞版）")
 store = {record["流水號"]: dict(record) for record in FAKE_CARE_RECORDS}
+# 登入和防護版一樣安全（每次啟動隨機產生）：這個單元的漏洞不在登入，在「沒檢查這筆是不是你的」
+logins = {secrets.token_urlsafe(16): account for account in FAKE_CARE_ACCOUNTS.values()}
 
 
 def _show(record):
@@ -19,7 +23,15 @@ def _show(record):
 
 
 def _login(x_lab_user):
-    return FAKE_CARE_ACCOUNTS.get(x_lab_user or "")
+    return logins.get(x_lab_user) if x_lab_user else None
+
+
+@app.post("/login")
+def login(name: str = Body(alias="帳號"), password: str = Body(alias="密碼")):
+    account = FAKE_CARE_ACCOUNTS.get(name)
+    if account is None or password != account["密碼"]:
+        return JSONResponse(status_code=401, content={"訊息": "帳號或密碼錯誤"})
+    return {"登入代號": next(token for token, who in logins.items() if who is account)}
 
 
 @app.get("/records")
