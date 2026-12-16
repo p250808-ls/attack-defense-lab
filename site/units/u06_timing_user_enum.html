@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<!--
+  u06 時間差：試出帳號。錄製標記（對照表／漏洞版／防護版）由 local_only/record_demo.py 在本機實際跑攻擊腳本後填入；
+  時間差圖表（主圖／附圖）由 local_only/record_timing_u06.py 量出來填。防護版那一段 CI 每次重跑比對。
+  網站只能放靜態檔案：不可以有程式、表單送出或任何後端。
+-->
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>試出帳號｜資安攻防實證</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<header><p><a href="../index.html">← 資安攻防實證</a></p><h1>時間差：試出帳號——登入回得快，就知道這個帳號沒註冊</h1></header>
+<main>
+  <div class="legal" role="note">【法律提醒】未經授權入侵或干擾別人的電腦系統，在台灣觸犯刑法第 36 章「妨害電腦使用罪」。
+    這裡的攻擊只能打自己電腦上的練習目標；就算是公司自己的系統，也要先取得書面授權、約定範圍和時間。</div>
+
+  <p class="lead">第 2 階段第 3 題｜情境：照服紀錄系統的登入（接續 u01）｜資料全部是假的</p>
+
+  <h2>理論</h2>
+  <p>就像你去提款機輸入別人的卡號，機器如果「這張卡不存在」秒退、「卡在但密碼錯」要想一下才退，
+    你光看它退得多快，就猜得出哪些卡號是真的——完全不用知道密碼。</p>
+  <p>登入頁通常只回一句「帳號或密碼錯誤」，看起來分不出是帳號錯還是密碼錯。但帳號不存在時，程式常常
+    「不用驗密碼就馬上回」；帳號存在時才去算一次密碼雜湊（慢）。這一快一慢的時間差，就把「哪些帳號有註冊」洩漏出去了。
+    這叫「使用者列舉（account enumeration）」，是 OWASP 認證類問題裡的常見一項。AI 寫登入很容易照「找不到就早點 return」的直覺寫，
+    剛好就寫出這個漏洞。</p>
+  <p>練習目標是 u01 的照服紀錄系統登入。有註冊的假帳號：照服員 A、照服員 B、甲據點督導、乙據點督導。
+    攻擊者從外面，手上只有一份想試的名字清單，和一個隨便的假密碼。</p>
+
+  <h2>量出來的時間差（毫秒）</h2>
+  <p class="recorded">這個時間差來自「少算一次密碼雜湊」，本身就是毫秒等級，不需要像 u05 那樣故意放大。
+    毫秒會浮動，所以這兩張圖不進 CI 重跑比對（CI 用「有沒有算雜湊」當時間替身，寫在規格裡）。</p>
+  <figure>
+    <figcaption><strong>主圖（並排對照）</strong>：兩條線都在「登入函式」這一層量（漏洞版 <code>log_in</code>、防護版
+      <code>attempt_login</code>，都用正式迭代次數 600000）——每個候選帳號登入一次要多久。
+      兩邊「有註冊」都算一次雜湊，時間一樣（約 160 毫秒，兩條線在左邊 4 個點重疊）；差別只在「沒註冊」：
+      漏洞版不算雜湊、幾乎 0 毫秒（洩漏這個帳號不存在），防護版照樣算一次、一樣約 160 毫秒（擠成一群，分不出）。</figcaption>
+<!-- 錄製:主圖:開始 -->
+<svg viewBox="0 0 600 360" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="每個候選帳號登入一次要多久的折線圖">
+<line x1="70" y1="300.0" x2="570" y2="300.0" stroke="#d1d9e0" stroke-width="1"/>
+<text x="62" y="304.0" text-anchor="end" font-size="12" fill="#59636e">0</text>
+<line x1="70" y1="246.8" x2="570" y2="246.8" stroke="#d1d9e0" stroke-width="1"/>
+<text x="62" y="250.8" text-anchor="end" font-size="12" fill="#59636e">40</text>
+<line x1="70" y1="193.6" x2="570" y2="193.6" stroke="#d1d9e0" stroke-width="1"/>
+<text x="62" y="197.6" text-anchor="end" font-size="12" fill="#59636e">80</text>
+<line x1="70" y1="140.4" x2="570" y2="140.4" stroke="#d1d9e0" stroke-width="1"/>
+<text x="62" y="144.4" text-anchor="end" font-size="12" fill="#59636e">120</text>
+<line x1="70" y1="87.2" x2="570" y2="87.2" stroke="#d1d9e0" stroke-width="1"/>
+<text x="62" y="91.2" text-anchor="end" font-size="12" fill="#59636e">160</text>
+<line x1="70" y1="34.0" x2="570" y2="34.0" stroke="#d1d9e0" stroke-width="1"/>
+<text x="62" y="38.0" text-anchor="end" font-size="12" fill="#59636e">200</text>
+<text x="70.0" y="320" text-anchor="middle" font-size="11" fill="#59636e">1</text>
+<text x="70.0" y="334" text-anchor="middle" font-size="10" fill="#59636e">有註冊</text>
+<text x="170.0" y="320" text-anchor="middle" font-size="11" fill="#59636e">2</text>
+<text x="170.0" y="334" text-anchor="middle" font-size="10" fill="#59636e">有註冊</text>
+<text x="270.0" y="320" text-anchor="middle" font-size="11" fill="#59636e">3</text>
+<text x="270.0" y="334" text-anchor="middle" font-size="10" fill="#59636e">有註冊</text>
+<text x="370.0" y="320" text-anchor="middle" font-size="11" fill="#59636e">4</text>
+<text x="370.0" y="334" text-anchor="middle" font-size="10" fill="#59636e">有註冊</text>
+<text x="470.0" y="320" text-anchor="middle" font-size="11" fill="#59636e">5</text>
+<text x="470.0" y="334" text-anchor="middle" font-size="10" fill="#59636e">沒註冊</text>
+<text x="570.0" y="320" text-anchor="middle" font-size="11" fill="#59636e">6</text>
+<text x="570.0" y="334" text-anchor="middle" font-size="10" fill="#59636e">沒註冊</text>
+<text x="320" y="352" text-anchor="middle" font-size="12" fill="#1f2328">候選帳號（1-4 有註冊、5-6 沒註冊）</text>
+<text x="16" y="167" text-anchor="middle" font-size="12" fill="#1f2328" transform="rotate(-90 16 167)">登入一次要多久（毫秒）</text>
+<polyline points="70.0,85.6 170.0,82.8 270.0,89.9 370.0,87.4 470.0,300.0 570.0,300.0" fill="none" stroke="#b42318" stroke-width="2.5"/>
+<circle cx="70.0" cy="85.6" r="3" fill="#b42318"/>
+<circle cx="170.0" cy="82.8" r="3" fill="#b42318"/>
+<circle cx="270.0" cy="89.9" r="3" fill="#b42318"/>
+<circle cx="370.0" cy="87.4" r="3" fill="#b42318"/>
+<circle cx="470.0" cy="300.0" r="3" fill="#b42318"/>
+<circle cx="570.0" cy="300.0" r="3" fill="#b42318"/>
+<rect x="80" y="40" width="12" height="12" fill="#b42318"/>
+<text x="98" y="51" font-size="12" fill="#1f2328">漏洞版 log_in（帳號不存在就不算雜湊 → 幾乎 0）</text>
+<polyline points="70.0,82.9 170.0,85.4 270.0,88.8 370.0,87.1 470.0,83.0 570.0,86.9" fill="none" stroke="#067647" stroke-width="2.5"/>
+<circle cx="70.0" cy="82.9" r="3" fill="#067647"/>
+<circle cx="170.0" cy="85.4" r="3" fill="#067647"/>
+<circle cx="270.0" cy="88.8" r="3" fill="#067647"/>
+<circle cx="370.0" cy="87.1" r="3" fill="#067647"/>
+<circle cx="470.0" cy="83.0" r="3" fill="#067647"/>
+<circle cx="570.0" cy="86.9" r="3" fill="#067647"/>
+<rect x="80" y="60" width="12" height="12" fill="#067647"/>
+<text x="98" y="71" font-size="12" fill="#1f2328">防護版 attempt_login（不管在不在都算一次）</text>
+</svg>
+<!-- 錄製:主圖:結束 -->
+  </figure>
+  <figure>
+    <figcaption><strong>附圖</strong>：隔著 Docker HTTP（<code>127.0.0.1:8061</code>）量漏洞版，
+      證明就算隔著網路，有註冊和沒註冊的時間差一樣量得出來。隔著 HTTP 沒註冊不是 0，而是網路和框架的底噪（約 2～3 毫秒），
+      和有註冊（算了雜湊，約數十毫秒）仍然差得出來。</figcaption>
+<!-- 錄製:附圖:開始 -->
+<svg viewBox="0 0 600 360" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="每個候選帳號登入一次要多久的折線圖">
+<line x1="70" y1="300.0" x2="570" y2="300.0" stroke="#d1d9e0" stroke-width="1"/>
+<text x="62" y="304.0" text-anchor="end" font-size="12" fill="#59636e">0</text>
+<line x1="70" y1="246.8" x2="570" y2="246.8" stroke="#d1d9e0" stroke-width="1"/>
+<text x="62" y="250.8" text-anchor="end" font-size="12" fill="#59636e">20</text>
+<line x1="70" y1="193.6" x2="570" y2="193.6" stroke="#d1d9e0" stroke-width="1"/>
+<text x="62" y="197.6" text-anchor="end" font-size="12" fill="#59636e">40</text>
+<line x1="70" y1="140.4" x2="570" y2="140.4" stroke="#d1d9e0" stroke-width="1"/>
+<text x="62" y="144.4" text-anchor="end" font-size="12" fill="#59636e">60</text>
+<line x1="70" y1="87.2" x2="570" y2="87.2" stroke="#d1d9e0" stroke-width="1"/>
+<text x="62" y="91.2" text-anchor="end" font-size="12" fill="#59636e">80</text>
+<line x1="70" y1="34.0" x2="570" y2="34.0" stroke="#d1d9e0" stroke-width="1"/>
+<text x="62" y="38.0" text-anchor="end" font-size="12" fill="#59636e">100</text>
+<text x="70.0" y="320" text-anchor="middle" font-size="11" fill="#59636e">1</text>
+<text x="70.0" y="334" text-anchor="middle" font-size="10" fill="#59636e">有註冊</text>
+<text x="170.0" y="320" text-anchor="middle" font-size="11" fill="#59636e">2</text>
+<text x="170.0" y="334" text-anchor="middle" font-size="10" fill="#59636e">有註冊</text>
+<text x="270.0" y="320" text-anchor="middle" font-size="11" fill="#59636e">3</text>
+<text x="270.0" y="334" text-anchor="middle" font-size="10" fill="#59636e">有註冊</text>
+<text x="370.0" y="320" text-anchor="middle" font-size="11" fill="#59636e">4</text>
+<text x="370.0" y="334" text-anchor="middle" font-size="10" fill="#59636e">有註冊</text>
+<text x="470.0" y="320" text-anchor="middle" font-size="11" fill="#59636e">5</text>
+<text x="470.0" y="334" text-anchor="middle" font-size="10" fill="#59636e">沒註冊</text>
+<text x="570.0" y="320" text-anchor="middle" font-size="11" fill="#59636e">6</text>
+<text x="570.0" y="334" text-anchor="middle" font-size="10" fill="#59636e">沒註冊</text>
+<text x="320" y="352" text-anchor="middle" font-size="12" fill="#1f2328">候選帳號（1-4 有註冊、5-6 沒註冊）</text>
+<text x="16" y="167" text-anchor="middle" font-size="12" fill="#1f2328" transform="rotate(-90 16 167)">登入一次要多久（毫秒）</text>
+<polyline points="70.0,90.7 170.0,93.1 270.0,95.0 370.0,96.2 470.0,294.7 570.0,293.4" fill="none" stroke="#b42318" stroke-width="2.5"/>
+<circle cx="70.0" cy="90.7" r="3" fill="#b42318"/>
+<circle cx="170.0" cy="93.1" r="3" fill="#b42318"/>
+<circle cx="270.0" cy="95.0" r="3" fill="#b42318"/>
+<circle cx="370.0" cy="96.2" r="3" fill="#b42318"/>
+<circle cx="470.0" cy="294.7" r="3" fill="#b42318"/>
+<circle cx="570.0" cy="293.4" r="3" fill="#b42318"/>
+<rect x="80" y="40" width="12" height="12" fill="#b42318"/>
+<text x="98" y="51" font-size="12" fill="#1f2328">漏洞版（隔著 Docker HTTP 量）</text>
+</svg>
+<!-- 錄製:附圖:結束 -->
+  </figure>
+
+  <h2>攻擊方與防守方</h2>
+  <p>同一支攻擊腳本：先用「量回應時間」試出哪些帳號存在（用候選名單一個一個試、只送固定假密碼），
+    再一直試看會不會被擋下。下面的對照表是「一直試會不會被擋」這一招的實際結果：</p>
+  <ol class="steps">
+    <li>拿候選名單一個一個登入，量回應時間，回得慢的就是有註冊的帳號（漏洞版試得出、防護版分不出）。</li>
+    <li>一直試同一個帳號：漏洞版沒有速率限制可以一直試，防護版試到第 10 次就被擋下。</li>
+  </ol>
+  <!-- 錄製:對照表:開始 -->
+<table class="results">
+  <thead><tr><th scope="col">招式</th><th scope="col">漏洞版</th><th scope="col">防護版</th></tr></thead>
+  <tbody>
+      <tr><th scope="row">一直試帳號會不會被擋</th><td class="pwned">💥 試了 12 次都沒被擋下（沒有速率限制，可以一直試）</td><td class="blocked">🛡️ 試到第 10 次就被擋下（這個來源失敗太多次，暫時拒絕，請稍後再試）</td></tr>
+  </tbody>
+</table>
+<!-- 錄製:對照表:結束 -->
+
+  <div class="compare">
+    <section class="side pwned">
+      <h3>攻擊方：打漏洞版，被打穿<small>（帳號不存在就不算雜湊、馬上回，沒有速率限制）</small></h3>
+<!-- 錄製:漏洞版:開始 -->
+<pre class="terminal"><span class="cmd">$ uv run python -m app.units.u06_timing_user_enum.attack --target http://127.0.0.1:8061</span>
+【法律提醒】未經授權入侵或干擾別人的電腦系統，在台灣觸犯刑法第 36 章「妨害電腦使用罪」。這裡的攻擊只能打自己電腦上的練習目標；就算是公司自己的系統，也要先取得書面授權、約定範圍和時間。
+💥 一直試帳號會不會被擋：試了 12 次都沒被擋下（沒有速率限制，可以一直試）</pre>
+<!-- 錄製:漏洞版:結束 -->
+    </section>
+    <section class="side blocked">
+      <h3>防守方：打防護版，擋下<small>（一律算一次一樣的雜湊、回一樣的話、連線位址速率限制）</small></h3>
+<!-- 錄製:防護版:開始 -->
+<pre class="terminal"><span class="cmd">$ uv run python -m app.units.u06_timing_user_enum.attack --target http://127.0.0.1:8062</span>
+【法律提醒】未經授權入侵或干擾別人的電腦系統，在台灣觸犯刑法第 36 章「妨害電腦使用罪」。這裡的攻擊只能打自己電腦上的練習目標；就算是公司自己的系統，也要先取得書面授權、約定範圍和時間。
+🛡️ 一直試帳號會不會被擋：試到第 10 次就被擋下（這個來源失敗太多次，暫時拒絕，請稍後再試）</pre>
+<!-- 錄製:防護版:結束 -->
+    </section>
+  </div>
+  <p class="recorded">上面是在本機實際執行的輸出（<code>local_only/record_demo.py</code> 錄下來的），不是手打的。
+    防護版那一段，CI 每次都會重跑攻擊腳本比對，不一樣就不能合併。</p>
+
+  <h3>修法</h3>
+  <table>
+    <thead><tr><th>防護</th><th>擋下什麼</th></tr></thead>
+    <tbody>
+      <tr><td>不管帳號在不在，都用一樣的設定算一次密碼雜湊</td><td>量回應時間分不出帳號存不存在</td></tr>
+      <tr><td>帳號不存在和密碼錯誤回一模一樣的整個回應</td><td>看回應內容也分不出</td></tr>
+      <tr><td>同一連線位址 15 分鐘內失敗 10 次擋 15 分鐘（不存在的失敗也算、成功不清計數、只認連線位址）</td>
+        <td>在時間差之外一直硬試、標頭謊報、清計數</td></tr>
+    </tbody>
+  </table>
+
+  <h2>這個單元沒涵蓋的</h2>
+  <ul>
+    <li>同一據點共用對外位址會被連坐：幾個同事加起來失敗到 10 次，整個據點被擋 15 分鐘（攻擊者也可能故意害某據點）。</li>
+    <li>攻擊者用很多不同位址分散試，速率限制擋不住；但不管帳號在不在都做一樣的事、回一樣的話，還是分不出帳號。
+      那些次數是在硬試密碼，屬於後面「暴力破解」單元。</li>
+    <li>登入代號被偷、被冒用：這題的登入代號猜不到但不會過期，偷代號的攻防留到「登入狀態被偷」那一題。</li>
+  </ul>
+
+  <h2>守門員</h2>
+  <p>攻擊寫成中文規格（<code>specs/u06_試出帳號.feature</code>）放進 CI。時間由規格的「假設」決定，不用電腦時鐘；
+    「帳號不存在也算一次一樣的雜湊」用間諜測試確認。例如：</p>
+<pre>場景: 帳號不存在和密碼錯誤回的整個內容一模一樣，攻擊者光看回應分不出哪個帳號存在
+  假設 「照服員 A」這個帳號存在，「王大明（假）」這個帳號不存在
+  當 有人用「王大明（假）」加任何密碼登入
+  而且 有人用「照服員 A」加錯的密碼登入
+  那麼 兩次的回應完全一樣：代碼都是「401」，完整內容都是「{"訊息": "帳號或密碼錯誤"}」</pre>
+  <p>另外有「照服員用正確帳密照常登入」的場景，證明防護不是把所有人都擋掉。</p>
+  <p><span class="badge">7 種攻擊，全部擋下</span></p>
+
+  <h2>拿去檢查自己的專案</h2>
+  <p>交給 AI 的一句話：</p>
+<pre>檢查我的登入：帳號不存在時，是不是比密碼錯誤回得快（少算了密碼雜湊）？
+把「帳號不存在」改成一樣算一次雜湊、回一模一樣的錯誤，並加上以連線位址計次的失敗速率限制。</pre>
+  <p>審查時看：</p>
+  <ul>
+    <li>帳號不存在和密碼錯誤：回應代碼、訊息、連耗時都要一樣（帳號不存在也要走一次一樣設定的密碼雜湊）。</li>
+    <li>失敗速率限制用「連線位址」認，不看請求標頭；帳號不存在的失敗也要算，成功登入不清掉失敗次數。</li>
+  </ul>
+</main>
+<footer>網站是純靜態頁面；漏洞版只在自己電腦上跑，永遠不部署。</footer>
+</body>
+</html>
