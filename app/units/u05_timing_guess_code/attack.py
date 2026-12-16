@@ -71,8 +71,7 @@ def report(correct: str) -> list[str]:
     # 會洩漏的比對一定猜得出整組簽章、固定時間的比對一定猜不出：這兩件事由規格的猜簽章場景各自驗證，
     # 這裡只回報各問了幾次。
     _, q1 = crack(leaky_oracle(correct), len(correct))
-    # 固定時間的比對一定在第一個字就卡住，換什麼祕密、長度都一樣猜不出，所以這一行不做變異測試。
-    _, q2 = crack(consttime_oracle(correct), len(correct))  # pragma: no mutate
+    _, q2 = crack(consttime_oracle(correct), len(correct))  # pragma: no mutate（固定時間比對在第一字就卡住）
     return [f"💥 會洩漏的比對：問了 {q1} 次就猜出完整簽章（沒用到頻道密鑰）",
             f"🛡️ 固定時間的比對：問了 {q2} 次都問不出進展，還是猜不出"]
 

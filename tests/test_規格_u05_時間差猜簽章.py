@@ -12,6 +12,7 @@ import json
 from datetime import datetime, timedelta
 
 from pytest_bdd import given, parsers, scenarios, then, when
+from starlette.testclient import TestClient
 
 from app.fake_data import FAKE_INTERCEPTED_SIGNATURE, FAKE_INTERCEPTED_WEBHOOK
 from app.fake_data import FAKE_LINE_CHANNEL_KEY as KEY
@@ -177,9 +178,13 @@ def _replay(world, addr):
 
 @when(parsers.re(r"攻擊者從連線位址「" + ADDR + r"」再送一次錯簽章，並在請求標頭謊報自己是「(?P<claim>[\d.]+)」"))
 def _wrong_with_lie(world, addr, claim):
-    # 來源用連線位址（addr）認；標頭謊報的 claim 不影響。細節測試另外證明路由用的是 request.client.host。
-    send_wrong(world, addr)
-    world["claimed"] = claim
+    # 真的走 HTTP 路由：連線位址是 addr，但標頭謊報成 claim。路由要用連線位址認，不可以信任這些標頭。
+    body, _ = booking_webhook("U-FAKE-FAMILY-A", "預約 2026-12-20 居家服務", "01FORGED0000000000000000001")
+    client = TestClient(world["app"], client=(addr, 54321))
+    reply = client.post("/webhook", content=body, headers={
+        protected.SIGNATURE_HEADER: WRONG_SIG,
+        "X-Forwarded-For": claim, "X-Real-IP": claim, "Forwarded": f"for={claim}"})
+    world["responses"].append((reply.status_code, reply.json().get("訊息", "")))
 
 
 @when(parsers.re(r"攻擊者從連線位址「" + ADDR + r"」送來一則簽章正確的通知"))
