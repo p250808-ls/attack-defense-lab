@@ -63,3 +63,32 @@ FAKE_ADMIN_PASSWORD = "FAKE-ADMIN-PASSWORD-0000"  # noqa: S105  一看就知道�
 
 # ── 洗劫 token（u04）：告警的假收件人。example.org 是保留給範例用的網域，信不會真的寄出 ──
 FAKE_ALERT_RECIPIENT = "資訊組（假）it-alert@example.org"
+
+# ── 暴力破解與撞庫（u07）──
+# 攻擊字典：照 u01 的密碼規則「FAKE-PASSWORD-角色-代號」組出來的候選密碼，一共 12 個；
+# 其中前 4 個剛好是真帳號的密碼（因為真密碼就照這個規則、又寫在程式裡，所以猜得到）。都是假的。
+FAKE_PASSWORD_DICTIONARY = (
+    "FAKE-PASSWORD-CAREGIVER-A", "FAKE-PASSWORD-CAREGIVER-B",
+    "FAKE-PASSWORD-SUPERVISOR-1", "FAKE-PASSWORD-SUPERVISOR-2",
+    "FAKE-PASSWORD-CAREGIVER-C", "FAKE-PASSWORD-CAREGIVER-D",
+    "FAKE-PASSWORD-CAREGIVER-E", "FAKE-PASSWORD-SUPERVISOR-3",
+    "FAKE-PASSWORD-SUPERVISOR-4", "FAKE-PASSWORD-ADMIN-1",
+    "FAKE-PASSWORD-ADMIN-2", "FAKE-PASSWORD-TEST-1",
+)
+
+# 常見弱密碼（像是別處外洩、大家愛用的）；密碼政策會擋這些。都是假的示範值。
+FAKE_COMMON_PASSWORDS = (
+    "password", "123456", "qwerty", "letmein", "111111", "abc123", "admin", "iloveyou",
+)
+
+# 撞庫用的「別處外洩帳密清單」：常見弱密碼 + 照規則的密碼，一共 8 組（賭使用者在這裡用了同一組）。都是假的。
+FAKE_LEAKED_CREDENTIALS = (
+    {"帳號": "照服員 A", "密碼": "password"},
+    {"帳號": "照服員 A", "密碼": "123456"},
+    {"帳號": "照服員 B", "密碼": "qwerty"},
+    {"帳號": "照服員 B", "密碼": "FAKE-PASSWORD-CAREGIVER-B"},
+    {"帳號": "甲據點督導", "密碼": "letmein"},
+    {"帳號": "甲據點督導", "密碼": "FAKE-PASSWORD-SUPERVISOR-1"},
+    {"帳號": "乙據點督導", "密碼": "admin"},
+    {"帳號": "王大明（假）", "密碼": "password"},
+)

@@ -73,3 +73,13 @@ services:
     command: uvicorn app.units.u06_timing_user_enum.protected:app --host 0.0.0.0 --port 8000
     ports:
       - "127.0.0.1:8062:8000"
+  u07-vulnerable:
+    build: .
+    command: uvicorn app.units.u07_brute_force.vulnerable:app --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:8071:8000"
+  u07-protected:
+    build: .
+    command: uvicorn app.units.u07_brute_force.protected:app --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:8072:8000"
