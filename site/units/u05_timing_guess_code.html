@@ -22,6 +22,112 @@
   <p class="recorded">⚠️ 真實世界的時間差只有幾奈秒，要量非常多次取中位數才看得出來。為了讓練習幾分鐘內看得到，
     <strong>漏洞版故意每比對對一個字就多等 1 毫秒，把差距放大</strong>。這個「故意放大」只寫在漏洞版，真實系統不會這樣做。</p>
 
+  <h2>量出來的時間差（毫秒）</h2>
+  <p>下面兩張圖是在本機實際量出來的（用 <code>local_only/record_timing.py</code> 跑出來填進去，不是手打的）。
+    毫秒會浮動，所以這兩張圖<strong>不進 CI 重跑比對</strong>；CI 用「對到第幾個字」當時間的替身（寫在規格裡）。</p>
+
+  <figure class="chart">
+    <figcaption><strong>主圖（並排對照）</strong>：在「比對函式」這一層量——漏洞版的 <code>leaky_equal</code>（每對一個字多等 1 毫秒）
+      對防護版的 <code>hmac.compare_digest</code>。兩邊都在同一層量，才能放進同一張圖比。</figcaption>
+<!-- 錄製:主圖:開始 -->
+<svg viewBox="0 0 600 360" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="回應時間對上對到幾個字的折線圖">
+<line x1="60" y1="300.0" x2="584" y2="300.0" stroke="#d1d9e0" stroke-width="1"/>
+<text x="52" y="304.0" text-anchor="end" font-size="12" fill="#59636e">0</text>
+<line x1="60" y1="246.8" x2="584" y2="246.8" stroke="#d1d9e0" stroke-width="1"/>
+<text x="52" y="250.8" text-anchor="end" font-size="12" fill="#59636e">4</text>
+<line x1="60" y1="193.6" x2="584" y2="193.6" stroke="#d1d9e0" stroke-width="1"/>
+<text x="52" y="197.6" text-anchor="end" font-size="12" fill="#59636e">8</text>
+<line x1="60" y1="140.4" x2="584" y2="140.4" stroke="#d1d9e0" stroke-width="1"/>
+<text x="52" y="144.4" text-anchor="end" font-size="12" fill="#59636e">12</text>
+<line x1="60" y1="87.2" x2="584" y2="87.2" stroke="#d1d9e0" stroke-width="1"/>
+<text x="52" y="91.2" text-anchor="end" font-size="12" fill="#59636e">16</text>
+<line x1="60" y1="34.0" x2="584" y2="34.0" stroke="#d1d9e0" stroke-width="1"/>
+<text x="52" y="38.0" text-anchor="end" font-size="12" fill="#59636e">20</text>
+<text x="60.0" y="320" text-anchor="middle" font-size="12" fill="#59636e">0</text>
+<text x="112.4" y="320" text-anchor="middle" font-size="12" fill="#59636e">1</text>
+<text x="164.8" y="320" text-anchor="middle" font-size="12" fill="#59636e">2</text>
+<text x="217.2" y="320" text-anchor="middle" font-size="12" fill="#59636e">3</text>
+<text x="269.6" y="320" text-anchor="middle" font-size="12" fill="#59636e">4</text>
+<text x="322.0" y="320" text-anchor="middle" font-size="12" fill="#59636e">5</text>
+<text x="374.4" y="320" text-anchor="middle" font-size="12" fill="#59636e">6</text>
+<text x="426.8" y="320" text-anchor="middle" font-size="12" fill="#59636e">7</text>
+<text x="479.2" y="320" text-anchor="middle" font-size="12" fill="#59636e">8</text>
+<text x="531.6" y="320" text-anchor="middle" font-size="12" fill="#59636e">9</text>
+<text x="584.0" y="320" text-anchor="middle" font-size="12" fill="#59636e">10</text>
+<text x="322" y="348" text-anchor="middle" font-size="12" fill="#1f2328">對到幾個字（簽章的第幾位）</text>
+<text x="16" y="167" text-anchor="middle" font-size="12" fill="#1f2328" transform="rotate(-90 16 167)">回應時間（毫秒）</text>
+<polyline points="60.0,300.0 112.4,278.8 164.8,258.3 217.2,238.6 269.6,215.4 322.0,191.3 374.4,172.9 426.8,160.5 479.2,134.0 531.6,110.5 584.0,94.7" fill="none" stroke="#b42318" stroke-width="2.5"/>
+<circle cx="60.0" cy="300.0" r="3" fill="#b42318"/>
+<circle cx="112.4" cy="278.8" r="3" fill="#b42318"/>
+<circle cx="164.8" cy="258.3" r="3" fill="#b42318"/>
+<circle cx="217.2" cy="238.6" r="3" fill="#b42318"/>
+<circle cx="269.6" cy="215.4" r="3" fill="#b42318"/>
+<circle cx="322.0" cy="191.3" r="3" fill="#b42318"/>
+<circle cx="374.4" cy="172.9" r="3" fill="#b42318"/>
+<circle cx="426.8" cy="160.5" r="3" fill="#b42318"/>
+<circle cx="479.2" cy="134.0" r="3" fill="#b42318"/>
+<circle cx="531.6" cy="110.5" r="3" fill="#b42318"/>
+<circle cx="584.0" cy="94.7" r="3" fill="#b42318"/>
+<rect x="70" y="40" width="12" height="12" fill="#b42318"/>
+<text x="88" y="51" font-size="12" fill="#1f2328">漏洞版 leaky_equal（每字多等 1 毫秒）</text>
+<polyline points="60.0,300.0 112.4,300.0 164.8,300.0 217.2,300.0 269.6,300.0 322.0,300.0 374.4,300.0 426.8,300.0 479.2,300.0 531.6,300.0 584.0,300.0" fill="none" stroke="#067647" stroke-width="2.5"/>
+<circle cx="60.0" cy="300.0" r="3" fill="#067647"/>
+<circle cx="112.4" cy="300.0" r="3" fill="#067647"/>
+<circle cx="164.8" cy="300.0" r="3" fill="#067647"/>
+<circle cx="217.2" cy="300.0" r="3" fill="#067647"/>
+<circle cx="269.6" cy="300.0" r="3" fill="#067647"/>
+<circle cx="322.0" cy="300.0" r="3" fill="#067647"/>
+<circle cx="374.4" cy="300.0" r="3" fill="#067647"/>
+<circle cx="426.8" cy="300.0" r="3" fill="#067647"/>
+<circle cx="479.2" cy="300.0" r="3" fill="#067647"/>
+<circle cx="531.6" cy="300.0" r="3" fill="#067647"/>
+<circle cx="584.0" cy="300.0" r="3" fill="#067647"/>
+<rect x="70" y="60" width="12" height="12" fill="#067647"/>
+<text x="88" y="71" font-size="12" fill="#1f2328">防護版 hmac.compare_digest</text>
+</svg>
+<!-- 錄製:主圖:結束 -->
+    <p class="recorded">漏洞版：對越多字、回應越慢，一階一階往上——攻擊者就是靠這個把簽章一位一位猜出來。
+      防護版：不管對到第幾個字都一樣快，是一條貼地的平線，量不出差別。</p>
+  </figure>
+
+  <figure class="chart">
+    <figcaption><strong>附圖</strong>：隔著 Docker HTTP（<code>127.0.0.1:8051</code>）量漏洞版，
+      證明就算隔著網路，一階一階的時間差一樣量得出來。</figcaption>
+<!-- 錄製:附圖:開始 -->
+<svg viewBox="0 0 600 360" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="回應時間對上對到幾個字的折線圖">
+<line x1="60" y1="300.0" x2="584" y2="300.0" stroke="#d1d9e0" stroke-width="1"/>
+<text x="52" y="304.0" text-anchor="end" font-size="12" fill="#59636e">0</text>
+<line x1="60" y1="246.8" x2="584" y2="246.8" stroke="#d1d9e0" stroke-width="1"/>
+<text x="52" y="250.8" text-anchor="end" font-size="12" fill="#59636e">4</text>
+<line x1="60" y1="193.6" x2="584" y2="193.6" stroke="#d1d9e0" stroke-width="1"/>
+<text x="52" y="197.6" text-anchor="end" font-size="12" fill="#59636e">8</text>
+<line x1="60" y1="140.4" x2="584" y2="140.4" stroke="#d1d9e0" stroke-width="1"/>
+<text x="52" y="144.4" text-anchor="end" font-size="12" fill="#59636e">12</text>
+<line x1="60" y1="87.2" x2="584" y2="87.2" stroke="#d1d9e0" stroke-width="1"/>
+<text x="52" y="91.2" text-anchor="end" font-size="12" fill="#59636e">16</text>
+<line x1="60" y1="34.0" x2="584" y2="34.0" stroke="#d1d9e0" stroke-width="1"/>
+<text x="52" y="38.0" text-anchor="end" font-size="12" fill="#59636e">20</text>
+<text x="60.0" y="320" text-anchor="middle" font-size="12" fill="#59636e">0</text>
+<text x="191.0" y="320" text-anchor="middle" font-size="12" fill="#59636e">2</text>
+<text x="322.0" y="320" text-anchor="middle" font-size="12" fill="#59636e">4</text>
+<text x="453.0" y="320" text-anchor="middle" font-size="12" fill="#59636e">6</text>
+<text x="584.0" y="320" text-anchor="middle" font-size="12" fill="#59636e">8</text>
+<text x="322" y="348" text-anchor="middle" font-size="12" fill="#1f2328">對到幾個字（簽章的第幾位）</text>
+<text x="16" y="167" text-anchor="middle" font-size="12" fill="#1f2328" transform="rotate(-90 16 167)">回應時間（毫秒）</text>
+<polyline points="60.0,263.1 191.0,230.8 322.0,178.6 453.0,106.8 584.0,91.3" fill="none" stroke="#b42318" stroke-width="2.5"/>
+<circle cx="60.0" cy="263.1" r="3" fill="#b42318"/>
+<circle cx="191.0" cy="230.8" r="3" fill="#b42318"/>
+<circle cx="322.0" cy="178.6" r="3" fill="#b42318"/>
+<circle cx="453.0" cy="106.8" r="3" fill="#b42318"/>
+<circle cx="584.0" cy="91.3" r="3" fill="#b42318"/>
+<rect x="70" y="40" width="12" height="12" fill="#b42318"/>
+<text x="88" y="51" font-size="12" fill="#1f2328">漏洞版（隔著 HTTP 量）</text>
+</svg>
+<!-- 錄製:附圖:結束 -->
+    <p class="recorded">防護版的平線沒辦法隔著 HTTP 量：它送到第 10 次就被速率限制擋下，連湊滿一條線的次數都送不到——
+      這個「第 10 次被擋」在下面的終端機前後對照裡看得到。</p>
+  </figure>
+
   <h2>攻擊方與防守方</h2>
   <p>攻擊腳本一個字一個字猜：每一位都把每個字試一遍，挑「回應最慢」的那個字留下來，往下一位猜。
     打漏洞版（會洩漏時間、又沒有送太多次就擋下）可以把整組簽章猜出來；打防護版，送到第 10 次就被擋下。</p>
