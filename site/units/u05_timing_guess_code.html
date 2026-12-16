@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>時間差猜簽章｜資安攻防實證</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<header><p><a href="../index.html">← 資安攻防實證</a></p><h1>時間差猜簽章：不用密鑰，靠「回應快慢」把簽章猜出來</h1></header>
+<main>
+  <div class="legal" role="note">【法律提醒】未經授權入侵或干擾別人的電腦系統，在台灣觸犯刑法第 36 章「妨害電腦使用罪」。
+    這裡的攻擊只能打自己電腦上的練習目標；就算是公司自己的系統，也要先取得書面授權、約定範圍和時間。</div>
+
+  <p class="lead">第 2 階段｜情境：LINE 官方帳號收預約（接續 u02 偽造 webhook）｜資料全部是假的（假帳號、假密鑰、假簽章）</p>
+
+  <h2>理論</h2>
+  <p>就像一個保險箱轉盤鎖：你一位一位轉，轉對一位就「喀」一聲往下、轉錯就卡住。小偷不用知道密碼，
+    只要聽哪一位會「喀」，就能一位一位把整組密碼試出來。</p>
+  <p>電腦比對簽章也會這樣「洩漏」：如果比對是<strong>一個字一個字比、錯了馬上停</strong>，那麼猜對越多字，
+    比對就跑越久、回應越慢。攻擊者雖然沒有頻道密鑰、算不出正確簽章，卻可以量回應時間，一位一位把簽章猜出來。</p>
+  <p class="recorded">⚠️ 真實世界的時間差只有幾奈秒，要量非常多次取中位數才看得出來。為了讓練習幾分鐘內看得到，
+    <strong>漏洞版故意每比對對一個字就多等 1 毫秒，把差距放大</strong>。這個「故意放大」只寫在漏洞版，真實系統不會這樣做。</p>
+
+  <h2>量出來的時間差（毫秒）</h2>
+  <p>下面兩張圖是在本機實際量出來的（用 <code>local_only/record_timing.py</code> 跑出來填進去，不是手打的）。
+    毫秒會浮動，所以這兩張圖<strong>不進 CI 重跑比對</strong>；CI 用「對到第幾個字」當時間的替身（寫在規格裡）。</p>
+
+  <figure class="chart">
+    <figcaption><strong>主圖（並排對照）</strong>：在「比對函式」這一層量——漏洞版的 <code>leaky_equal</code>（每對一個字多等 1 毫秒）
+      對防護版的 <code>hmac.compare_digest</code>。兩邊都在同一層量，才能放進同一張圖比。</figcaption>
+<!-- 錄製:主圖:開始 -->
+<svg viewBox="0 0 600 360" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="回應時間對上對到幾個字的折線圖">
+<line x1="60" y1="300.0" x2="584" y2="300.0" stroke="#d1d9e0" stroke-width="1"/>
+<text x="52" y="304.0" text-anchor="end" font-size="12" fill="#59636e">0</text>
+<line x1="60" y1="246.8" x2="584" y2="246.8" stroke="#d1d9e0" stroke-width="1"/>
+<text x="52" y="250.8" text-anchor="end" font-size="12" fill="#59636e">4</text>
+<line x1="60" y1="193.6" x2="584" y2="193.6" stroke="#d1d9e0" stroke-width="1"/>
+<text x="52" y="197.6" text-anchor="end" font-size="12" fill="#59636e">8</text>
+<line x1="60" y1="140.4" x2="584" y2="140.4" stroke="#d1d9e0" stroke-width="1"/>
+<text x="52" y="144.4" text-anchor="end" font-size="12" fill="#59636e">12</text>
+<line x1="60" y1="87.2" x2="584" y2="87.2" stroke="#d1d9e0" stroke-width="1"/>
+<text x="52" y="91.2" text-anchor="end" font-size="12" fill="#59636e">16</text>
+<line x1="60" y1="34.0" x2="584" y2="34.0" stroke="#d1d9e0" stroke-width="1"/>
+<text x="52" y="38.0" text-anchor="end" font-size="12" fill="#59636e">20</text>
+<text x="60.0" y="320" text-anchor="middle" font-size="12" fill="#59636e">0</text>
+<text x="112.4" y="320" text-anchor="middle" font-size="12" fill="#59636e">1</text>
+<text x="164.8" y="320" text-anchor="middle" font-size="12" fill="#59636e">2</text>
+<text x="217.2" y="320" text-anchor="middle" font-size="12" fill="#59636e">3</text>
+<text x="269.6" y="320" text-anchor="middle" font-size="12" fill="#59636e">4</text>
+<text x="322.0" y="320" text-anchor="middle" font-size="12" fill="#59636e">5</text>
+<text x="374.4" y="320" text-anchor="middle" font-size="12" fill="#59636e">6</text>
+<text x="426.8" y="320" text-anchor="middle" font-size="12" fill="#59636e">7</text>
+<text x="479.2" y="320" text-anchor="middle" font-size="12" fill="#59636e">8</text>
+<text x="531.6" y="320" text-anchor="middle" font-size="12" fill="#59636e">9</text>
+<text x="584.0" y="320" text-anchor="middle" font-size="12" fill="#59636e">10</text>
+<text x="322" y="348" text-anchor="middle" font-size="12" fill="#1f2328">對到幾個字（簽章的第幾位）</text>
+<text x="16" y="167" text-anchor="middle" font-size="12" fill="#1f2328" transform="rotate(-90 16 167)">回應時間（毫秒）</text>
+<polyline points="60.0,300.0 112.4,279.2 164.8,260.0 217.2,233.9 269.6,215.8 322.0,198.1 374.4,177.6 426.8,156.7 479.2,128.7 531.6,107.0 584.0,90.1" fill="none" stroke="#b42318" stroke-width="2.5"/>
+<circle cx="60.0" cy="300.0" r="3" fill="#b42318"/>
+<circle cx="112.4" cy="279.2" r="3" fill="#b42318"/>
+<circle cx="164.8" cy="260.0" r="3" fill="#b42318"/>
+<circle cx="217.2" cy="233.9" r="3" fill="#b42318"/>
+<circle cx="269.6" cy="215.8" r="3" fill="#b42318"/>
+<circle cx="322.0" cy="198.1" r="3" fill="#b42318"/>
+<circle cx="374.4" cy="177.6" r="3" fill="#b42318"/>
+<circle cx="426.8" cy="156.7" r="3" fill="#b42318"/>
+<circle cx="479.2" cy="128.7" r="3" fill="#b42318"/>
+<circle cx="531.6" cy="107.0" r="3" fill="#b42318"/>
+<circle cx="584.0" cy="90.1" r="3" fill="#b42318"/>
+<rect x="70" y="40" width="12" height="12" fill="#b42318"/>
+<text x="88" y="51" font-size="12" fill="#1f2328">漏洞版 leaky_equal（每字多等 1 毫秒）</text>
+<polyline points="60.0,300.0 112.4,300.0 164.8,300.0 217.2,300.0 269.6,300.0 322.0,300.0 374.4,300.0 426.8,300.0 479.2,300.0 531.6,300.0 584.0,300.0" fill="none" stroke="#067647" stroke-width="2.5"/>
+<circle cx="60.0" cy="300.0" r="3" fill="#067647"/>
+<circle cx="112.4" cy="300.0" r="3" fill="#067647"/>
+<circle cx="164.8" cy="300.0" r="3" fill="#067647"/>
+<circle cx="217.2" cy="300.0" r="3" fill="#067647"/>
+<circle cx="269.6" cy="300.0" r="3" fill="#067647"/>
+<circle cx="322.0" cy="300.0" r="3" fill="#067647"/>
+<circle cx="374.4" cy="300.0" r="3" fill="#067647"/>
+<circle cx="426.8" cy="300.0" r="3" fill="#067647"/>
+<circle cx="479.2" cy="300.0" r="3" fill="#067647"/>
+<circle cx="531.6" cy="300.0" r="3" fill="#067647"/>
+<circle cx="584.0" cy="300.0" r="3" fill="#067647"/>
+<rect x="70" y="60" width="12" height="12" fill="#067647"/>
+<text x="88" y="71" font-size="12" fill="#1f2328">防護版 hmac.compare_digest</text>
+</svg>
+<!-- 錄製:主圖:結束 -->
+    <p class="recorded">漏洞版：對越多字、回應越慢，一階一階往上——攻擊者就是靠這個把簽章一位一位猜出來。
+      防護版：不管對到第幾個字都一樣快，是一條貼地的平線，量不出差別。
+      這裡只量「對到 0～10 個字」示範；簽章其實有 44 個字，照同樣的斜率全部對完大約要 60 幾毫秒。
+      每一階大約 1.5 毫秒（不是剛好 1 毫秒），是因為這台量測電腦是 Windows、計時的最小單位比較粗：
+      程式要求等 1 毫秒，實際常常等到 1.5 毫秒左右。</p>
+  </figure>
+
+  <figure class="chart">
+    <figcaption><strong>附圖</strong>：隔著 Docker HTTP（<code>127.0.0.1:8051</code>）量漏洞版，
+      證明就算隔著網路，一階一階的時間差一樣量得出來。</figcaption>
+<!-- 錄製:附圖:開始 -->
+<svg viewBox="0 0 600 360" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="回應時間對上對到幾個字的折線圖">
+<line x1="60" y1="300.0" x2="584" y2="300.0" stroke="#d1d9e0" stroke-width="1"/>
+<text x="52" y="304.0" text-anchor="end" font-size="12" fill="#59636e">0</text>
+<line x1="60" y1="246.8" x2="584" y2="246.8" stroke="#d1d9e0" stroke-width="1"/>
+<text x="52" y="250.8" text-anchor="end" font-size="12" fill="#59636e">5</text>
+<line x1="60" y1="193.6" x2="584" y2="193.6" stroke="#d1d9e0" stroke-width="1"/>
+<text x="52" y="197.6" text-anchor="end" font-size="12" fill="#59636e">10</text>
+<line x1="60" y1="140.4" x2="584" y2="140.4" stroke="#d1d9e0" stroke-width="1"/>
+<text x="52" y="144.4" text-anchor="end" font-size="12" fill="#59636e">15</text>
+<line x1="60" y1="87.2" x2="584" y2="87.2" stroke="#d1d9e0" stroke-width="1"/>
+<text x="52" y="91.2" text-anchor="end" font-size="12" fill="#59636e">20</text>
+<line x1="60" y1="34.0" x2="584" y2="34.0" stroke="#d1d9e0" stroke-width="1"/>
+<text x="52" y="38.0" text-anchor="end" font-size="12" fill="#59636e">25</text>
+<text x="60.0" y="320" text-anchor="middle" font-size="12" fill="#59636e">0</text>
+<text x="112.4" y="320" text-anchor="middle" font-size="12" fill="#59636e">1</text>
+<text x="164.8" y="320" text-anchor="middle" font-size="12" fill="#59636e">2</text>
+<text x="217.2" y="320" text-anchor="middle" font-size="12" fill="#59636e">3</text>
+<text x="269.6" y="320" text-anchor="middle" font-size="12" fill="#59636e">4</text>
+<text x="322.0" y="320" text-anchor="middle" font-size="12" fill="#59636e">5</text>
+<text x="374.4" y="320" text-anchor="middle" font-size="12" fill="#59636e">6</text>
+<text x="426.8" y="320" text-anchor="middle" font-size="12" fill="#59636e">7</text>
+<text x="479.2" y="320" text-anchor="middle" font-size="12" fill="#59636e">8</text>
+<text x="531.6" y="320" text-anchor="middle" font-size="12" fill="#59636e">9</text>
+<text x="584.0" y="320" text-anchor="middle" font-size="12" fill="#59636e">10</text>
+<text x="322" y="348" text-anchor="middle" font-size="12" fill="#1f2328">對到幾個字（簽章的第幾位）</text>
+<text x="16" y="167" text-anchor="middle" font-size="12" fill="#1f2328" transform="rotate(-90 16 167)">回應時間（毫秒）</text>
+<polyline points="60.0,277.4 112.4,243.0 164.8,225.8 217.2,190.1 269.6,181.3 322.0,161.3 374.4,146.2 426.8,134.2 479.2,95.5 531.6,90.6 584.0,60.7" fill="none" stroke="#b42318" stroke-width="2.5"/>
+<circle cx="60.0" cy="277.4" r="3" fill="#b42318"/>
+<circle cx="112.4" cy="243.0" r="3" fill="#b42318"/>
+<circle cx="164.8" cy="225.8" r="3" fill="#b42318"/>
+<circle cx="217.2" cy="190.1" r="3" fill="#b42318"/>
+<circle cx="269.6" cy="181.3" r="3" fill="#b42318"/>
+<circle cx="322.0" cy="161.3" r="3" fill="#b42318"/>
+<circle cx="374.4" cy="146.2" r="3" fill="#b42318"/>
+<circle cx="426.8" cy="134.2" r="3" fill="#b42318"/>
+<circle cx="479.2" cy="95.5" r="3" fill="#b42318"/>
+<circle cx="531.6" cy="90.6" r="3" fill="#b42318"/>
+<circle cx="584.0" cy="60.7" r="3" fill="#b42318"/>
+<rect x="70" y="40" width="12" height="12" fill="#b42318"/>
+<text x="88" y="51" font-size="12" fill="#1f2328">漏洞版（隔著 HTTP 量）</text>
+</svg>
+<!-- 錄製:附圖:結束 -->
+    <p class="recorded">防護版的平線沒辦法隔著 HTTP 量：它送到第 10 次就被速率限制擋下，連湊滿一條線的次數都送不到——
+      這個「第 10 次被擋」在下面的終端機前後對照裡看得到。</p>
+  </figure>
+
+  <h2>攻擊方與防守方</h2>
+  <p>攻擊腳本一個字一個字猜：每一位都把每個字試一遍，挑「回應最慢」的那個字留下來，往下一位猜。
+    打漏洞版（會洩漏時間、又沒有送太多次就擋下）可以把整組簽章猜出來；打防護版，送到第 10 次就被擋下。</p>
+  <!-- 錄製:對照表:開始 -->
+<table class="results">
+  <thead><tr><th scope="col">招式</th><th scope="col">漏洞版</th><th scope="col">防護版</th></tr></thead>
+  <tbody>
+      <tr><th scope="row">猜簽章要送很多次</th><td class="pwned">💥 送了 12 次都沒被擋下（沒有速率限制，可以一直猜）</td><td class="blocked">🛡️ 送到第 10 次就被擋下（這個來源送錯太多次，暫時拒絕，請稍後再試）</td></tr>
+  </tbody>
+</table>
+<!-- 錄製:對照表:結束 -->
+
+  <div class="compare">
+    <section class="side pwned">
+      <h3>攻擊方：打漏洞版，可以一直送<small>會洩漏時間、又不會被擋</small></h3>
+<!-- 錄製:漏洞版:開始 -->
+<pre class="terminal"><span class="cmd">$ uv run python -m app.units.u05_timing_guess_code.attack --target http://127.0.0.1:8051</span>
+【法律提醒】未經授權入侵或干擾別人的電腦系統，在台灣觸犯刑法第 36 章「妨害電腦使用罪」。這裡的攻擊只能打自己電腦上的練習目標；就算是公司自己的系統，也要先取得書面授權、約定範圍和時間。
+💥 猜簽章要送很多次：送了 12 次都沒被擋下（沒有速率限制，可以一直猜）</pre>
+<!-- 錄製:漏洞版:結束 -->
+    </section>
+    <section class="side blocked">
+      <h3>防守方：打防護版，很快被擋下<small>固定時間比對＋速率限制</small></h3>
+<!-- 錄製:防護版:開始 -->
+<pre class="terminal"><span class="cmd">$ uv run python -m app.units.u05_timing_guess_code.attack --target http://127.0.0.1:8052</span>
+【法律提醒】未經授權入侵或干擾別人的電腦系統，在台灣觸犯刑法第 36 章「妨害電腦使用罪」。這裡的攻擊只能打自己電腦上的練習目標；就算是公司自己的系統，也要先取得書面授權、約定範圍和時間。
+🛡️ 猜簽章要送很多次：送到第 10 次就被擋下（這個來源送錯太多次，暫時拒絕，請稍後再試）</pre>
+<!-- 錄製:防護版:結束 -->
+    </section>
+  </div>
+  <p class="recorded">上面是在本機實際執行的輸出（<code>local_only/record_demo.py</code> 錄下來的），不是手打的。
+    防護版那一段，CI 每次都會重跑攻擊腳本比對，不一樣就不能合併。「一個字一個字猜出整組簽章」會洩漏時間、靠真的毫秒量，
+    只在本機和 Docker 跑；CI 裡用一個「會洩漏對到第幾個字」的比對當時間的替身，證明這個手法確實猜得出簽章。</p>
+
+  <h3>修法：兩道防護</h3>
+  <table>
+    <thead><tr><th>防護</th><th>擋下什麼</th></tr></thead>
+    <tbody>
+      <tr><td>固定時間的比對（<code>hmac.compare_digest</code>）：不管錯在第幾個字都花一樣久</td>
+          <td>靠回應快慢一位一位猜簽章。這是真正兜住的一道</td></tr>
+      <tr><td>同一個連線位址 15 分鐘內送錯 10 次就擋 15 分鐘；來源用連線位址認，不看請求裡自己填的欄位；送對的不清掉送錯的次數</td>
+          <td>猜簽章要送很多次。送對的不清掉次數，是因為攻擊者會重送一則攔截到的合法通知想把計數歸零</td></tr>
+    </tbody>
+  </table>
+
+  <h2>這個單元沒涵蓋的</h2>
+  <ul>
+    <li><strong>已知限制：攻擊者用很多個不同的連線位址分散送（每個都不到 10 次）時，速率限制擋不住。</strong>
+      但只要比對是固定時間的，攻擊者仍然量不出時間差、猜不出簽章——真正兜住的是固定時間的比對。</li>
+    <li>把簽章正確與否以外的資訊（例如錯誤訊息長短、記錄檔）也拿來當時間／資訊的替身</li>
+    <li>塞爆伺服器本身（每秒幾萬次請求）：那是網路層的阻斷服務攻擊</li>
+  </ul>
+
+  <h2>守門員</h2>
+  <p>攻擊寫成中文規格（<code>specs/u05_時間差猜簽章.feature</code>）放進 CI。時間由規格的「假設」決定，不用電腦時鐘；
+    猜簽章的手法用「會洩漏對到第幾個字」的比對當時間的替身，證明攻擊腳本能一個字一個字把整組簽章猜出來（沒用到頻道密鑰），
+    而固定時間的比對讓同一支攻擊腳本問不出進展。防護版比對簽章用的是固定時間的比對，用間諜測試確認。例如：</p>
+<pre>假設 有一個會洩漏「對到第幾個字」的簽章比對
+當 攻擊腳本靠這個比對，一個字一個字猜攔截到那則通知的簽章
+那麼 攻擊腳本猜出的簽章就是正確簽章「…」
+而且 攻擊腳本從頭到尾沒有用到頻道密鑰</pre>
+  <p>規格裡也有正常使用的場景（攻擊者被擋下後 LINE 的真通知照常建立預約、過了 15 分鐘又可以送、15 分鐘內送錯 9 次還不會擋、
+    超過 15 分鐘的舊錯誤不算），證明防護不是把正常來源也擋掉。</p>
+  <p><span class="badge">5 種攻擊，全部擋下</span></p>
+
+  <h2>拿去檢查自己的專案</h2>
+  <p>交給 AI 的一句話：</p>
+<pre>列出這個系統所有比對密鑰、簽章、驗證碼、密碼雜湊的地方，逐一確認：都用固定時間的比對
+（例如 hmac.compare_digest），不是一個字一個字比、錯了就停；而且同一個來源連續比對失敗太多次會暫時擋下，
+來源用連線位址認、不看請求裡自己填的欄位。把這些寫成測試，時間用假的設定，不要真的量毫秒。</pre>
+  <p>審查時看：</p>
+  <ul>
+    <li>比對秘密的地方是不是用固定時間的比對，有沒有「錯了馬上停」的寫法（包括自己寫的 <code>==</code> 迴圈）</li>
+    <li>連續失敗會不會暫時擋下，來源是用連線位址還是請求裡自己填的欄位（後者可以隨便謊報）</li>
+    <li>擋下的計數會不會被一次成功清掉（攻擊者可以靠重送合法請求來清）</li>
+  </ul>
+</main>
+<footer>網站是純靜態頁面；漏洞版只在自己電腦上跑，永遠不部署。</footer>
+</body>
+</html>

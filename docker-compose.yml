@@ -53,3 +53,13 @@ services:
     command: uvicorn app.units.u04_token_drain.protected:app --host 0.0.0.0 --port 8000
     ports:
       - "127.0.0.1:8042:8000"
+  u05-vulnerable:
+    build: .
+    command: uvicorn app.units.u05_timing_guess_code.vulnerable:app --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:8051:8000"
+  u05-protected:
+    build: .
+    command: uvicorn app.units.u05_timing_guess_code.protected:app --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:8052:8000"
