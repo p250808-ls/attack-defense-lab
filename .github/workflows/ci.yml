@@ -26,10 +26,10 @@ jobs:
       contents: read
       pull-requests: write          # 把中文報表留言在 PR 上
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0            # 要比對這次改了哪些規格
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
 
       - name: 靜態檢查（ruff）
         id: lint
