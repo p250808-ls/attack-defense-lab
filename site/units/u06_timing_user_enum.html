@@ -89,7 +89,8 @@
   <figure>
     <figcaption><strong>附圖</strong>：隔著 Docker HTTP（<code>127.0.0.1:8061</code>）量漏洞版，
       證明就算隔著網路，有註冊和沒註冊的時間差一樣量得出來。隔著 HTTP 沒註冊不是 0，而是網路和框架的底噪（約 2～3 毫秒），
-      和有註冊（算了雜湊，約數十毫秒）仍然差得出來。</figcaption>
+      和有註冊（算了雜湊，約數十毫秒）仍然差得出來。
+      注意：主圖在 Windows 本機、附圖隔著 Docker（Linux）量，環境不同，兩張圖的毫秒數不能互相比，只看各自的分群。</figcaption>
 <!-- 錄製:附圖:開始 -->
 <svg viewBox="0 0 600 360" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="每個候選帳號登入一次要多久的折線圖">
 <line x1="70" y1="300.0" x2="570" y2="300.0" stroke="#d1d9e0" stroke-width="1"/>

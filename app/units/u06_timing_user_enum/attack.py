@@ -37,7 +37,7 @@ def enumerate_accounts(ask: Callable[[str, str], float], candidates: list[str]) 
     """拿候選名單一個一個試，每次都送固定假密碼。回傳（試出存在的帳號，或 None 代表分不出；一共試了幾次）。
     如果每個候選回報的訊號都一樣（分不出高下），代表登入沒有洩漏，放棄。"""
     # 每個候選送一次固定假密碼（登入替身不看密碼，送什麼都一樣）
-    tried = [(name, ask(name, FAKE_PROBE_PASSWORD)) for name in candidates]  # pragma: no mutate（替身不看密碼）
+    tried = [(name, ask(name, FAKE_PROBE_PASSWORD)) for name in candidates]
     queries = len(tried)
     if len({signal for _, signal in tried}) == 1:  # 全都一樣 → 沒有訊號，分不出哪些存在
         return None, queries

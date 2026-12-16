@@ -146,15 +146,27 @@ def _caregiver_fails(world, name, addr, n):
 
 # ── 當 ──
 
+def _recording(world):
+    """包一層登入，把攻擊腳本每次實際送出的密碼記下來（用來比對真的送出什麼，不是看原始碼）。"""
+    world["sent_passwords"] = []
+    oracle = world["oracle"]
+
+    def ask(name, password):
+        world["sent_passwords"].append(password)
+        return oracle(name, password)
+
+    return ask
+
+
 @when(parsers.re(r"攻擊腳本拿候選名單「(?P<names>[^」]+)」一個一個去試"))
 def _enum(world, names):
     candidates = names.split("、")
-    world["found"], world["queries"] = attack.enumerate_accounts(world["oracle"], candidates)
+    world["found"], world["queries"] = attack.enumerate_accounts(_recording(world), candidates)
 
 
 @when("攻擊腳本拿同一份候選名單一個一個去試")
 def _enum_same(world):
-    world["found"], world["queries"] = attack.enumerate_accounts(world["oracle"], CANDIDATES)
+    world["found"], world["queries"] = attack.enumerate_accounts(_recording(world), CANDIDATES)
 
 
 @when("防護版收到一個不存在帳號的登入")
@@ -269,9 +281,11 @@ def _queries(world, n):
 
 @then(parsers.re(r"攻擊腳本每次送出的密碼都是固定假密碼「(?P<pw>[^」]+)」，從頭到尾沒有用到任何帳號真正的密碼"))
 def _probe_pw(world, pw):
-    assert FAKE_PROBE_PASSWORD == pw
+    sent = world["sent_passwords"]  # 剛才那一輪攻擊實際送出的每一個密碼
+    assert len(sent) == len(CANDIDATES)  # 六個候選各送一次
+    assert all(password == pw for password in sent)  # 每次送出的都是規格裡那個固定假密碼
+    # 原始碼裡也不能出現任何帳號真正的密碼（攻擊腳本根本不知道）
     source = Path("app/units/u06_timing_user_enum/attack.py").read_text(encoding="utf-8")
-    assert "FAKE_PROBE_PASSWORD" in source
     assert all(acc["密碼"] not in source for acc in FAKE_CARE_ACCOUNTS.values())
 
 
