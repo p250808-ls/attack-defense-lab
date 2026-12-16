@@ -10,6 +10,7 @@ import json
 from datetime import datetime, timedelta
 
 from pytest_bdd import given, parsers, scenarios, then, when
+from starlette.testclient import TestClient
 
 from app.fake_data import (
     FAKE_CARE_ACCOUNTS,
@@ -152,7 +153,7 @@ def _cracked_count(world, n):
 
 # ── 給定帳號狀態 ──
 
-@given(parsers.re(r"「(?P<name>[^」]+)」在「(?P<when>[^」]+)」已經失敗「(?P<n>\d+)」次被鎖定"))
+@given(parsers.re(r"「(?P<name>[^」]+)」在「(?P<when>[^」]+)」已經失敗「(?P<n>\d+)」次被鎖定(?:（[^）]*）)?"))
 def _failed_locked_at(world, name, when, n):
     _fresh(world)
     moment = when_dt(when)
@@ -482,10 +483,12 @@ def _check_strong(world):
 @when(parsers.re(r"「(?P<sup>[^」]+)」[^」]*替「(?P<target>[^」]+)」解鎖$"))
 def _unlock(world, sup, target):
     _fresh(world)
-    world["last_unlock"] = protected.unlock(_state(world), sup, target, world["now"])
+    # 督導登入後持有的登入代號（存在的帳號才有）；解鎖一律認代號、不讀內容裡自己填的名字
+    token = _state(world).tokens.get(sup)
+    world["last_unlock"] = protected.unlock(_state(world), token, target, world["now"])
 
 
-@when(parsers.re(r"「(?P<sup>[^」]+)」對「(?P<name>[^」]+)」試錯密碼「(?P<n>\d+)」次，然後替「(?P<target>[^」]+)」解鎖、計數歸零"))
+@when(parsers.re(r"「(?P<sup>[^」]+)」(?:登入後，)?對「(?P<name>[^」]+)」試錯密碼「(?P<n>\d+)」次，然後替「(?P<target>[^」]+)」解鎖、計數歸零"))
 def _round1(world, sup, name, n, target):
     _round(world, sup, name, int(n), target)
 
@@ -499,7 +502,91 @@ def _round(world, sup, name, n, target):
     for i in range(n):
         login(world, f"203.0.113.{i + 1}", name, WRONG_PW)
     world.setdefault("round_sizes", []).append(n)
-    world["last_unlock"] = protected.unlock(_state(world), sup, target, world["now"])
+    world["last_unlock"] = protected.unlock(_state(world), _state(world).tokens.get(sup), target, world["now"])
+
+
+# ── 解鎖身分一律認登入代號、清理與節流（u07 審查漏洞修補）──
+
+@when(parsers.re(r"一個(?P<kind>沒帶登入代號|帶著亂編的登入代號)的人，"
+                 r"在解鎖請求裡自稱「(?P<sup>[^」]+)」想替「(?P<target>[^」]+)」解鎖"))
+def _unlock_http_impersonate(world, kind, sup, target):
+    _fresh(world)
+    headers = {} if kind == "沒帶登入代號" else {"X-Lab-Token": "bogus-not-a-real-token"}
+    reply = TestClient(world["app"]).post("/unlock", headers=headers, json={"督導": sup, "帳號": target})
+    world["last_unlock"] = (reply.status_code, reply.json())
+
+
+@when(parsers.re(r"「(?P<name>[^」]+)」用自己的登入代號，"
+                 r"在解鎖請求裡填上「(?P<fill>[^」]+)」想替「(?P<target>[^」]+)」解鎖"))
+def _unlock_http_self(world, name, fill, target):
+    _fresh(world)
+    token = _state(world).tokens[name]
+    reply = TestClient(world["app"]).post(
+        "/unlock", headers={"X-Lab-Token": token}, json={"督導": fill, "帳號": target})
+    world["last_unlock"] = (reply.status_code, reply.json())
+
+
+@given(parsers.re(r"「(?P<name>[^」]+)」先用正確的帳號密碼登入，拿到登入代號"))
+def _login_hold_token(world, name):
+    _fresh(world)
+    code, payload = protected.attempt_login(
+        _state(world), name, correct(world, name), "203.0.113.10", world["now"])
+    assert code == 200
+    world["held_token"] = payload["登入代號"]
+
+
+@given(parsers.re(r"「(?P<name>[^」]+)」在「(?P<when>[^」]+)」接著被打到失敗「(?P<n>\d+)」次、也被鎖定"))
+def _then_locked_at(world, name, when, n):
+    _fresh(world)
+    moment = when_dt(when)
+    _state(world).guard.account_wrongs[name] = [moment] * int(n)
+    _state(world).guard.account_locked_until[name] = moment + protected.BLOCK
+
+
+@when(parsers.re(r"「(?P<name>[^」]+)」想用密碼重新登入後台"))
+def _relogin_password(world, name):
+    login(world, "203.0.113.11", name, correct(world, name))
+
+
+@given(parsers.re(r"連線位址「(?P<addr>[\d.]+)」在「(?P<when>[^」]+)」登入失敗「(?P<n>\d+)」次，"
+                  r"被 u06 擋下（擋到 (?P<until>[^）]+)）"))
+def _source_failed_blocked_at(world, addr, when, n, until):
+    _fresh(world)
+    start = when_dt(when)
+    block_until = datetime.combine(start.date(), datetime.strptime(until, "%H:%M:%S").time())
+    _state(world).guard.source_wrongs[addr] = [start] * int(n)
+    _state(world).guard.source_blocked_until[addr] = block_until
+
+
+@given(parsers.re(r"連線位址「(?P<addr>[\d.]+)」在「(?P<when>[^」]+)」登入失敗「(?P<n>\d+)」次$"))
+def _source_failed_at(world, addr, when, n):
+    _fresh(world)
+    _state(world).guard.source_wrongs[addr] = [when_dt(when)] * int(n)
+
+
+@when(parsers.re(r"有人從連線位址「(?P<addr>[\d.]+)」對「(?P<name>[^」]+)」登入失敗一次$"))
+def _source_account_fail(world, addr, name):
+    login(world, addr, name, WRONG_PW)
+
+
+@when(parsers.re(r"「(?P<when>[^」]+)」有人對「(?P<name>[^」]+)」再?登入失敗一次(?:（[^）]*）)?$"))
+def _at_time_login_fail(world, when, name):
+    world["now"] = when_dt(when)
+    login(world, "203.0.113.70", name, WRONG_PW)
+
+
+@then(parsers.re(r"系統裡留著失敗紀錄或鎖定標記的帳號是「(?P<names>[^」]+)」"))
+def _accounts_remaining(world, names):
+    guard = _state(world).guard
+    have = {n for n, times in guard.account_wrongs.items() if times} | set(guard.account_locked_until)
+    assert have == set(names.split("、"))  # 整份比對、多一個少一個都算錯、不看順序
+
+
+@then(parsers.re(r"系統裡留著失敗紀錄的連線位址有「(?P<n>\d+)」個"))
+def _sources_remaining(world, n):
+    guard = _state(world).guard
+    have = {s for s, times in guard.source_wrongs.items() if times} | set(guard.source_blocked_until)
+    assert len(have) == int(n)
 
 
 # ── 告警觸發 ──

@@ -134,10 +134,28 @@ def test_記位址失敗_到門檻就封鎖到now加BLOCK():
     assert state.guard.source_blocked_until[src] == AT_TEN + protected.BLOCK           # 封到 now+BLOCK
 
 
-def test_unlock_路由_督導解自己管的照服員():
+def test_帳號鎖定到期的那一刻就放行():
+    state = fresh().state
+    state.guard.account_locked_until["照服員 A"] = AT_TEN + protected.BLOCK
+    # 還沒到期：鎖；到期那一刻（now == until）：放行（釘住 now < until，不是 <=）
+    assert protected.account_locked(state, "照服員 A", AT_TEN + protected.BLOCK - timedelta(seconds=1)) is True
+    assert protected.account_locked(state, "照服員 A", AT_TEN + protected.BLOCK) is False
+
+
+def test_記帳號失敗_剛好落在視窗邊界的那筆不算():
+    state = fresh().state
+    name = "照服員 A"
+    inside = [AT_TEN - protected.WINDOW + timedelta(seconds=1)] * (protected.THRESHOLD - 2)
+    state.guard.account_wrongs[name] = [AT_TEN - protected.WINDOW, *inside]  # 多塞一筆剛好在視窗邊界
+    # 邊界那筆被排除 → 這次失敗後視窗內只有 THRESHOLD-1 筆 → 還不到門檻、不鎖（釘住 t > now-WINDOW，不是 >=）
+    assert protected.record_account_wrong(state, name, AT_TEN) is False
+
+
+def test_unlock_路由_督導登入後解自己管的照服員():
     app = fresh()
     app.state.guard.account_locked_until["照服員 A"] = AT_TEN + protected.BLOCK
-    reply = TestClient(app).post("/unlock", json={"督導": "甲據點督導", "帳號": "照服員 A"})
+    token = app.state.tokens["甲據點督導"]  # 督導登入後持有的代號
+    reply = TestClient(app).post("/unlock", headers={"X-Lab-Token": token}, json={"帳號": "照服員 A"})
     assert reply.status_code == 200
     assert reply.json() == {"訊息": "已解鎖"}  # 回應鍵和內容都釘住
     assert not protected.account_locked(app.state, "照服員 A", AT_TEN)
@@ -146,9 +164,96 @@ def test_unlock_路由_督導解自己管的照服員():
 def test_unlock_路由_越權被擋():
     app = fresh()
     app.state.guard.account_locked_until["照服員 A"] = AT_TEN + protected.BLOCK
-    reply = TestClient(app).post("/unlock", json={"督導": "乙據點督導", "帳號": "照服員 A"})
+    token = app.state.tokens["乙據點督導"]
+    reply = TestClient(app).post("/unlock", headers={"X-Lab-Token": token}, json={"帳號": "照服員 A"})
     assert reply.status_code == 403
     assert reply.json() == {"訊息": protected.NO_PERMISSION}
+
+
+def test_unlock_路由_沒帶代號回401_計數不歸零_留紀錄():
+    app = fresh()
+    app.state.guard.account_wrongs["照服員 A"] = [AT_TEN] * 9
+    # 身分不讀內容裡的「督導」：沒帶代號就是沒登入，就算內容冒充督導也一樣 401
+    reply = TestClient(app).post("/unlock", json={"督導": "甲據點督導", "帳號": "照服員 A"})
+    assert reply.status_code == 401
+    assert reply.json() == {"訊息": protected.NOT_LOGGED_IN}
+    assert len(app.state.guard.account_wrongs["照服員 A"]) == 9  # 計數沒被歸零
+    assert any("未登入的請求想解鎖 照服員 A，被擋（沒有登入）" in line for line in app.state.guard.unlock_log)
+
+
+def test_unlock_路由_亂編代號也回401():
+    app = fresh()
+    reply = TestClient(app).post(
+        "/unlock", headers={"X-Lab-Token": "bogus-not-a-real-token"}, json={"督導": "甲據點督導", "帳號": "照服員 A"})
+    assert reply.status_code == 401
+    assert reply.json() == {"訊息": protected.NOT_LOGGED_IN}
+
+
+def test_unlock_路由_照服員拿自己代號冒充督導也被擋():
+    app = fresh()
+    app.state.guard.account_locked_until["照服員 A"] = AT_TEN + protected.BLOCK
+    token = app.state.tokens["照服員 A"]  # 用代號查出是照服員 A、誰也管不了；內容填的督導名字不算
+    reply = TestClient(app).post(
+        "/unlock", headers={"X-Lab-Token": token}, json={"督導": "甲據點督導", "帳號": "照服員 A"})
+    assert reply.status_code == 403
+    assert any("照服員 A 想解鎖 照服員 A，被擋（沒有權限）" in line for line in app.state.guard.unlock_log)
+
+
+def test_unlock_成功紀錄用代號查出的操作者():
+    app = fresh()
+    app.state.guard.account_locked_until["照服員 A"] = AT_TEN + protected.BLOCK
+    code, _ = protected.unlock(app.state, app.state.tokens["甲據點督導"], "照服員 A", AT_TEN)
+    assert code == 200
+    assert any("甲據點督導 解鎖 照服員 A" in line for line in app.state.guard.unlock_log)
+
+
+# ── 清理：過期計數會被掃掉、鎖定／被擋中的留著、最多每分鐘掃一次 ──
+
+def test_清理_過期又沒鎖的帳號被掃掉_視窗內的留著():
+    app = fresh()
+    g = app.state.guard
+    g.account_wrongs["過期帳號"] = [AT_TEN - protected.WINDOW]                        # 剛好滿 15 分 → 過期
+    g.account_wrongs["新鮮帳號"] = [AT_TEN - protected.WINDOW + timedelta(seconds=1)]  # 還在視窗內
+    protected.sweep(app.state, AT_TEN)
+    assert "過期帳號" not in g.account_wrongs
+    assert g.account_wrongs["新鮮帳號"]
+
+
+def test_清理_鎖定中的帳號不掃_到期的鎖定標記清掉():
+    app = fresh()
+    g = app.state.guard
+    g.account_wrongs["鎖定帳號"] = [AT_TEN - protected.WINDOW]
+    g.account_locked_until["鎖定帳號"] = AT_TEN + timedelta(seconds=1)  # 還鎖著 → 不清
+    g.account_locked_until["到期帳號"] = AT_TEN                          # 到期（<= now）→ 清
+    protected.sweep(app.state, AT_TEN)
+    assert "鎖定帳號" in g.account_wrongs
+    assert "鎖定帳號" in g.account_locked_until
+    assert "到期帳號" not in g.account_locked_until
+
+
+def test_清理_位址也一起清_被擋中的留著():
+    app = fresh()
+    g = app.state.guard
+    g.source_wrongs["1.1.1.1"] = [AT_TEN - protected.WINDOW]      # 過期、沒被擋 → 清
+    g.source_wrongs["2.2.2.2"] = [AT_TEN - protected.WINDOW]      # 過期但被擋中 → 留
+    g.source_blocked_until["2.2.2.2"] = AT_TEN + timedelta(seconds=1)
+    g.source_blocked_until["3.3.3.3"] = AT_TEN                    # 到期 → 清
+    protected.sweep(app.state, AT_TEN)
+    assert "1.1.1.1" not in g.source_wrongs
+    assert "2.2.2.2" in g.source_wrongs
+    assert "3.3.3.3" not in g.source_blocked_until
+
+
+def test_清理節流_第一次登入就掃_59秒不掃_60秒才掃():
+    app = fresh()
+    g = app.state.guard
+    protected.attempt_login(app.state, "照服員 A", "x", "9.9.9.9", AT_TEN)
+    assert g.last_sweep == AT_TEN  # 第一次（last_sweep 從 None 起）就掃
+    g.account_wrongs["過客"] = [AT_TEN - protected.WINDOW]  # 塞一筆過期的
+    protected.attempt_login(app.state, "照服員 A", "x", "9.9.9.9", AT_TEN + timedelta(seconds=59))
+    assert "過客" in g.account_wrongs  # 距上次掃描才 59 秒，不掃
+    protected.attempt_login(app.state, "照服員 A", "x", "9.9.9.9", AT_TEN + timedelta(seconds=60))
+    assert "過客" not in g.account_wrongs  # 滿 60 秒才掃掉
 
 
 # ── 告警的角落 ──

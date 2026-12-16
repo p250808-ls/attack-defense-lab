@@ -5,7 +5,9 @@
    帳號不存在時也照樣算、照樣鎖、回一模一樣的話（不重開 u06 的試帳號洞）。
    成功登入不會清掉該帳號的失敗次數。鎖定期間完全不檢查密碼，打對打錯都回一模一樣的話。
 2. 帳號改用不照規則、至少 16 字的隨機強密碼、只存雜湊；設定密碼時擋掉照規則的、外洩清單裡的、少於 16 字的密碼。
-   鎖住的帳號由督導在後台解鎖（督導只能解自己管的照服員）；解鎖後計數歸零；每次解鎖都留紀錄（不記密碼）。
+   鎖住的帳號由督導在後台解鎖：解鎖者一律從登入代號查出（不讀內容裡自己填的名字），
+   沒帶／無效回 401、不是該帳號的督導回 403；督導只能解自己管的照服員；解鎖後計數歸零；每次解鎖都留紀錄（不記密碼）。
+   帳號和位址的過期失敗計數會被清掉（最多每分鐘掃一次），只是不再佔記憶體、不改變擋人行為。
 3. u06 的「連線位址 15 分鐘 10 次就擋」照樣在：位址那一道（429）和帳號這一道（423）同時存在，兩道都成立時先回 429。
 
 短時間內很多帳號被鎖才發一封彙總告警（10 分鐘內被鎖的帳號數達到 5 個就發一封，發後 10 分鐘冷卻，一天最多 6 封）。
@@ -34,6 +36,7 @@ WRONG_LOGIN = "帳號或密碼錯誤"
 BLOCKED_SOURCE = "這個來源失敗太多次，暫時拒絕，請稍後再試"
 LOCKED_ACCOUNT = "這個帳號失敗太多次，暫時鎖定，請找督導解鎖"
 NO_PERMISSION = "你沒有權限解鎖這個帳號"
+NOT_LOGGED_IN = "請先登入"  # 解鎖沒帶登入代號／代號無效時回這一句
 WEAK_PASSWORD = "這個密碼太容易被猜到，請換一個"  # noqa: S105  這是給使用者看的錯誤訊息，不是密碼
 SHORT_PASSWORD = "密碼不能少於 16 個字"  # noqa: S105  這是給使用者看的錯誤訊息，不是密碼
 HASH_NAME = "sha256"  # pragma: no mutate（演算法名稱改掉會讓雜湊算不出來、整批測試爆掉）
@@ -44,6 +47,7 @@ RULE_PREFIX = "FAKE-PASSWORD-"  # u01 密碼的固定規則開頭；設定密碼
 THRESHOLD = 10  # 15 分鐘內失敗這麼多次就鎖（帳號）／擋（位址）
 WINDOW = timedelta(minutes=15)  # 只看最近這段時間內的失敗次數
 BLOCK = timedelta(minutes=15)  # 鎖／擋多久
+SWEEP_INTERVAL = timedelta(minutes=1)  # 清理節流：距上次掃描滿這麼久（>= 60 秒）才再掃一次
 ALERT_COUNT = 5  # 10 分鐘內被鎖的帳號數達到這麼多個就發一封彙總告警
 ALERT_WINDOW = timedelta(minutes=10)  # 算「被鎖的帳號數」的視窗長度
 ALERT_COOLDOWN = timedelta(minutes=10)  # 發一封後，從那封起算這麼久內不再發
@@ -96,6 +100,7 @@ class Guard:
     last_alert: datetime | None = None
     alerts_today: int = 0
     unlock_log: list[str] = field(default_factory=list)
+    last_sweep: datetime | None = None
 
     def roll(self, now: datetime) -> None:
         if now.date() != self.day:
@@ -158,6 +163,24 @@ def record_source_wrong(state, source: str, now: datetime) -> bool:
     return True
 
 
+def sweep(state, now: datetime) -> None:
+    """清掉過期又沒在鎖定／被擋中的帳號和位址紀錄：只是不再佔記憶體，不改變擋人行為。
+    一視同仁（不分帳號存不存在）；某筆最後一次失敗超過 15 分鐘、而且沒有在鎖定／被擋中，就刪掉。"""
+    guard = state.guard
+    for name, until in list(guard.account_locked_until.items()):
+        if until <= now:  # 鎖定已到期：清掉鎖定標記
+            del guard.account_locked_until[name]
+    for name, times in list(guard.account_wrongs.items()):
+        if name not in guard.account_locked_until and all(t <= now - WINDOW for t in times):
+            del guard.account_wrongs[name]  # 過期又沒鎖定：刪
+    for source, until in list(guard.source_blocked_until.items()):
+        if until <= now:  # 位址封鎖已到期：清掉
+            del guard.source_blocked_until[source]
+    for source, times in list(guard.source_wrongs.items()):
+        if source not in guard.source_blocked_until and all(t <= now - WINDOW for t in times):
+            del guard.source_wrongs[source]  # 過期又沒被擋：刪
+
+
 def password_ok(state, name: str, password: str) -> bool:
     """帳號密碼對不對。不管帳號存不存在都用一樣的設定剛好算一次密碼雜湊（接續 u06，花一樣久）。"""
     stored = state.hashes.get(name)
@@ -170,6 +193,9 @@ def password_ok(state, name: str, password: str) -> bool:
 
 def attempt_login(state, name: str, password: str, source: str, now: datetime) -> tuple[int, dict]:
     state.guard.roll(now)
+    if state.guard.last_sweep is None or now - state.guard.last_sweep >= SWEEP_INTERVAL:
+        sweep(state, now)  # 清理過期計數，最多每分鐘掃一次（間隔 >= 60 秒才掃）
+        state.guard.last_sweep = now
     if source_blocked(state, source, now):  # 兩道都成立時先判位址（u06），被擋下的嘗試不算進帳號
         return 429, {"訊息": BLOCKED_SOURCE}
     if account_locked(state, name, now):  # 鎖定期間完全不檢查密碼，打對打錯都回這一句
@@ -185,15 +211,21 @@ def attempt_login(state, name: str, password: str, source: str, now: datetime) -
     return 200, {"登入代號": state.tokens[name]}  # 成功不清掉失敗次數
 
 
-def unlock(state, supervisor: str, target: str, now: datetime) -> tuple[int, dict]:
-    """督導在後台替某帳號解鎖。督導只能解自己管的照服員；每次（成功或被擋）都留一筆紀錄，不記密碼。"""
+def unlock(state, token: str | None, target: str, now: datetime) -> tuple[int, dict]:
+    """督導在後台替某帳號解鎖。操作者一律從登入代號查出（不讀內容裡自己填的名字）：
+    沒帶／代號無效回 401；查出的人不是這個帳號的督導（照服員自己也算）回 403；
+    兩種被擋下都留紀錄（「誰」用代號查出來，不記密碼）。督導只能解自己管的照服員。"""
     state.guard.roll(now)
-    if target not in managed_caregivers(supervisor):
-        state.guard.unlock_log.append(f"{fmt(now)}，{supervisor} 想解鎖 {target}，被擋（沒有權限）")
+    actor = whoami(state, token)
+    if actor is None:  # 沒帶登入代號或代號無效：當作沒登入，不讀內容裡自己填的督導名字
+        state.guard.unlock_log.append(f"{fmt(now)}，未登入的請求想解鎖 {target}，被擋（沒有登入）")
+        return 401, {"訊息": NOT_LOGGED_IN}
+    if target not in managed_caregivers(actor):
+        state.guard.unlock_log.append(f"{fmt(now)}，{actor} 想解鎖 {target}，被擋（沒有權限）")
         return 403, {"訊息": NO_PERMISSION}
     state.guard.account_locked_until.pop(target, None)
     state.guard.account_wrongs[target] = []  # 解鎖後計數歸零（即使原本還沒被鎖，也歸零）
-    state.guard.unlock_log.append(f"{fmt(now)}，{supervisor} 解鎖 {target}")
+    state.guard.unlock_log.append(f"{fmt(now)}，{actor} 解鎖 {target}")
     return 200, {"訊息": "已解鎖"}
 
 
@@ -226,17 +258,17 @@ def create_app(clock: Callable[[], datetime] = datetime.now, iterations: int = I
         return JSONResponse(status_code=status, content=payload)
 
     @app.post("/unlock")
-    async def unlock_route(request: Request) -> JSONResponse:
-        data = await request.json()
-        status, payload = unlock(
-            app.state, data.get("督導", ""), data.get("帳號", ""), app.state.clock())
+    async def unlock_route(request: Request,
+                           x_lab_token: str | None = Header(default=None)) -> JSONResponse:
+        data = await request.json()  # 只讀「帳號」要解誰；操作者一律認登入代號，不讀內容裡的「督導」
+        status, payload = unlock(app.state, x_lab_token, data.get("帳號", ""), app.state.clock())
         return JSONResponse(status_code=status, content=payload)
 
     @app.get("/whoami")
     def whoami_route(x_lab_token: str | None = Header(default=None)) -> JSONResponse:
         name = whoami(app.state, x_lab_token)
         if name is None:
-            return JSONResponse(status_code=401, content={"訊息": "請先登入"})
+            return JSONResponse(status_code=401, content={"訊息": NOT_LOGGED_IN})
         return JSONResponse(status_code=200, content={"帳號": name})
 
     return app

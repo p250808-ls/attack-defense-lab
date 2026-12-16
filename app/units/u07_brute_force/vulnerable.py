@@ -30,3 +30,13 @@ app = FastAPI(title="暴力破解：照服紀錄系統登入（漏洞版）")
 def login(name: str = Body(alias="帳號"), password: str = Body(alias="密碼")) -> JSONResponse:
     status, payload = log_in(name, password)
     return JSONResponse(status_code=status, content=payload)
+
+
+@app.post("/unlock")
+def unlock(supervisor: str = Body(alias="督導"), target: str = Body(alias="帳號")) -> JSONResponse:
+    """漏洞：用請求內容裡自己填的「督導」欄位認身分，完全沒有檢查登入。
+    沒登入的攻擊者只要在內容裡自稱督導，就能替任何帳號解鎖、把失敗計數歸零、無限猜。"""
+    managed = FAKE_CARE_ACCOUNTS.get(supervisor, {}).get("督導", ())
+    if target not in managed:
+        return JSONResponse(status_code=403, content={"訊息": "你沒有權限解鎖這個帳號"})
+    return JSONResponse(status_code=200, content={"訊息": f"{supervisor} 解鎖 {target}"})
