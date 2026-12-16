@@ -73,7 +73,7 @@ def measure_http_vuln(steps: list[int]) -> list[float]:
     with safe_client(f"http://127.0.0.1:{VULN_PORT}") as client:
         for k in steps:
             headers = {vulnerable.SIGNATURE_HEADER: _candidate(correct, k)}
-            out.append(_median_ms(lambda h=headers: client.post("/webhook", content=BODY, headers=h), repeats=9))
+            out.append(_median_ms(lambda h=headers: client.post("/webhook", content=BODY, headers=h), repeats=31))
     return out
 
 
@@ -129,7 +129,7 @@ def chart(steps: list[int], series: list[tuple[str, str, list[float]]]) -> str:
 
 def main() -> int:
     steps_main = list(range(11))
-    steps_http = [0, 2, 4, 6, 8]
+    steps_http = list(range(11))
     correct = FAKE_INTERCEPTED_SIGNATURE
     vuln, prot = measure_compare(correct, steps_main)
     try:
