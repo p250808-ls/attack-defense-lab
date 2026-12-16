@@ -63,3 +63,13 @@ services:
     command: uvicorn app.units.u05_timing_guess_code.protected:app --host 0.0.0.0 --port 8000
     ports:
       - "127.0.0.1:8052:8000"
+  u06-vulnerable:
+    build: .
+    command: uvicorn app.units.u06_timing_user_enum.vulnerable:app --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:8061:8000"
+  u06-protected:
+    build: .
+    command: uvicorn app.units.u06_timing_user_enum.protected:app --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:8062:8000"

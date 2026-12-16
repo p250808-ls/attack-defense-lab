@@ -19,6 +19,9 @@ FAKE_CARE_ACCOUNTS = {
     "甲據點督導": {"名稱": "甲據點督導", "密碼": "FAKE-PASSWORD-SUPERVISOR-1", "督導": ("照服員 A", "照服員 B")},
     "乙據點督導": {"名稱": "乙據點督導", "密碼": "FAKE-PASSWORD-SUPERVISOR-2", "督導": ("照服員 C",)},
 }
+# 試出帳號（u06）：攻擊腳本量回應時間試帳號時，每次都送這一個固定假密碼（它要的是時間差，不是密碼）
+FAKE_PROBE_PASSWORD = "FAKE-PROBE-PASSWORD"  # noqa: S105  一看就知道是假的探測用密碼
+
 # 照服紀錄。「流水號」給漏洞版用（1、2、3……猜得到）；「編號」給防護版用（亂數，猜不到）
 FAKE_CARE_RECORDS = (
     {"流水號": 1, "編號": "VytrAMJlcm3KY3Dhot_F0Q", "照服員": "照服員 A", "個案": "陳阿公（假個案）",
