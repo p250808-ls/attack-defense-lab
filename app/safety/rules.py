@@ -84,8 +84,11 @@ def _text(path: Path) -> str:
 
 def check_deploy(root: Path, deploy: str) -> list[str]:
     """1. 部署內容只能有靜態網頁檔，不能有漏洞版。"""
+    folder = root / deploy
+    if not folder.is_dir():
+        return [f"找不到部署資料夾 {deploy}：公開網站（{deploy}）只放靜態網頁檔，要先有這個資料夾才檢查得了"]
     problems = []
-    for path in _files(root / deploy):
+    for path in _files(folder):
         rel = path.relative_to(root).as_posix()
         if path.suffix.lower() not in STATIC_SUFFIXES:
             problems.append(f"部署內容只能放靜態網頁檔，{rel} 不是（程式、漏洞版都不能部署）")
@@ -104,7 +107,7 @@ def check_compose(root: Path) -> list[str]:
     """3. docker-compose.yml 只能綁 127.0.0.1。"""
     path = root / "docker-compose.yml"
     if not path.exists():
-        return []
+        return [f"找不到 {path.name}：無法檢查埠綁定（{path.name} 只能綁 127.0.0.1，要先有這個檔）"]
     problems = []
     services = (yaml.safe_load(_text(path)) or {}).get("services") or {}
     for name, service in services.items():
@@ -154,9 +157,13 @@ def check_secrets(root: Path) -> list[str]:
     return problems
 
 
+def _pyproject(root: Path) -> Path:
+    return root / "pyproject.toml"
+
+
 def _packages(root: Path) -> list[str]:
     """pyproject.toml 裡直接裝的套件名稱（專案本身和每個 dependency-groups）。"""
-    pyproject = root / "pyproject.toml"
+    pyproject = _pyproject(root)
     if not pyproject.exists():
         return []
     data = tomllib.loads(_text(pyproject))
@@ -250,6 +257,9 @@ def _uses_dynamic_import(source: str) -> bool:
 
 def check_packages(root: Path) -> list[str]:
     """9. 只能裝核准過的套件。"""
+    pyproject = _pyproject(root)
+    if not pyproject.exists():
+        return [f"找不到 {pyproject.name}：無法檢查套件清單（只能裝 app/safety/approved.py 核准過的套件）"]
     return [f"pyproject.toml 裝了不在核准清單的套件 {name}：先說明用途、來源和維護狀況，"
             "使用者同意後才能加進 app/safety/approved.py"
             for name in _packages(root) if name not in APPROVED]
@@ -269,7 +279,7 @@ def check_ports(root: Path) -> list[str]:
     return problems
 
 
-def check_all(root: Path, deploy: str = "site") -> list[str]:
+def check_all(root: Path, deploy: str) -> list[str]:
     root = Path(root)
     return [
         *check_deploy(root, deploy), *check_vulnerable_marked(root), *check_compose(root), *check_ci(root),

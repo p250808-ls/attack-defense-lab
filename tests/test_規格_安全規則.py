@@ -5,6 +5,7 @@
 不會留在專案檔案裡（不然安全檢查會擋下這支測試自己）。
 """
 import random
+import shutil
 import string
 from pathlib import Path
 
@@ -131,9 +132,27 @@ def _direct(world, message):
 
 # ---- 違反安全規則時 ----
 
-@given("一個新的專案資料夾", target_fixture="root")
-def _new_project(tmp_path):
+@given("一個完全空的專案資料夾", target_fixture="root")
+def _empty_project(tmp_path):
     return tmp_path
+
+
+@given("一個新的專案資料夾，裡面有只綁 127.0.0.1 的 docker-compose.yml、乾淨的 pyproject.toml 和空的 site 資料夾",
+       target_fixture="root")
+def _skeleton_project(tmp_path):
+    write(tmp_path, "docker-compose.yml", 'services:\n  lab:\n    ports:\n      - "127.0.0.1:8001:8000"\n')
+    write(tmp_path, "pyproject.toml", '[project]\nname = "lab"\nversion = "0"\n')
+    (tmp_path / "site").mkdir()
+    return tmp_path
+
+
+@given(parsers.re(r"這個資料夾裡沒有「(?P<name>[^」]+)」"))
+def _without(root, name):
+    target = root / name
+    if target.is_dir():
+        shutil.rmtree(target)
+    else:
+        target.unlink()
 
 
 @given(parsers.re(r"部署資料夾「(?P<deploy>[^」]+)」裡放了「(?P<name>[^」]+)」"))

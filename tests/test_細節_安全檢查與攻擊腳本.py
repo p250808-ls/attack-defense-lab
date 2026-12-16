@@ -80,7 +80,9 @@ def test_一鍵啟動只綁本機就通過(tmp_path):
     write(tmp_path, "docker-compose.yml", 'services:\n  a:\n    ports:\n      - "127.0.0.1:8001:8000"\n'
           "      - target: 8000\n        host_ip: 127.0.0.1\n  b:\n    image: x\n")
     assert rules.check_compose(tmp_path) == []
-    assert rules.check_compose(tmp_path / "沒有這個資料夾") == []
+    # 找不到就擋下（不默默略過），而且訊息寫出實際去找的檔名
+    assert rules.check_compose(tmp_path / "沒有這個資料夾") == [
+        "找不到 docker-compose.yml：無法檢查埠綁定（docker-compose.yml 只能綁 127.0.0.1，要先有這個檔）"]
 
 
 def test_CI_檢查的訊息指出檔案(tmp_path):
@@ -146,12 +148,17 @@ def test_攻擊腳本的連線檢查(tmp_path):
 
 def test_沒指定時檢查目前資料夾和_site(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    # 乾淨骨架：預設會檢查的 site、docker-compose.yml、pyproject.toml 都在，才不會先報「找不到」
+    write(tmp_path, "docker-compose.yml", 'services:\n  a:\n    ports:\n      - "127.0.0.1:8001:8000"\n')
+    write(tmp_path, "pyproject.toml", '[project]\nname = "x"\nversion = "0"\n')
+    (tmp_path / "site").mkdir()
     lines = []
     assert rules.main([], out=lines.append) == 0
     assert lines == ["✅ 安全規則全部通過"]
-    write(tmp_path, "site/x.py", "")
-    assert len(rules.check_all(tmp_path)) == 1
+    write(tmp_path, "site/x.py", "")   # site 裡放了非靜態檔 → 預設（site）會抓到
+    assert len(rules.check_all(tmp_path, "site")) == 1
     assert rules.main([], out=lines.append) == 1
+    (tmp_path / "public").mkdir()      # --deploy 改指 public（也要存在，不然新規則會報找不到）
     assert rules.main(["--root", str(tmp_path), "--deploy", "public"], out=lines.append) == 0
 
 
