@@ -202,7 +202,7 @@ def test_unlock_路由_照服員拿自己代號冒充督導也被擋():
 def test_unlock_成功紀錄用代號查出的操作者():
     app = fresh()
     app.state.guard.account_locked_until["照服員 A"] = AT_TEN + protected.BLOCK
-    code, _ = protected.unlock(app.state, app.state.tokens["甲據點督導"], "照服員 A", AT_TEN)
+    code, _ = protected.unlock(app.state, app.state.tokens["甲據點督導"], "照服員 A", "203.0.113.10", AT_TEN)
     assert code == 200
     assert any("甲據點督導 解鎖 照服員 A" in line for line in app.state.guard.unlock_log)
 
@@ -254,6 +254,76 @@ def test_清理節流_第一次登入就掃_59秒不掃_60秒才掃():
     assert "過客" in g.account_wrongs  # 距上次掃描才 59 秒，不掃
     protected.attempt_login(app.state, "照服員 A", "x", "9.9.9.9", AT_TEN + timedelta(seconds=60))
     assert "過客" not in g.account_wrongs  # 滿 60 秒才掃掉
+
+
+# ── 解鎖的次數限制：沒成功的 401／403 算進位址、200 穿過封鎖、告警紀錄也清 ──
+
+def test_unlock_匿名解鎖到門檻就回429_之後不再留紀錄():
+    app = fresh()
+    src = "198.51.100.23"
+    series = [protected.unlock(app.state, None, "照服員 A", src, AT_TEN) for _ in range(protected.THRESHOLD)]
+    assert all(c == 401 for c, _ in series[:-1])          # 前 9 次 401
+    assert series[-1][0] == 429                           # 第 10 次（滿門檻）429
+    assert len(app.state.guard.unlock_log) == protected.THRESHOLD - 1  # 被擋那次不留、只有前 9 筆
+    assert len(app.state.guard.source_wrongs[src]) == protected.THRESHOLD  # 滿門檻那次記進來，共 10 筆
+    again = protected.unlock(app.state, None, "照服員 A", src, AT_TEN)  # 已被擋：再來還是 429、紀錄不變
+    assert again[0] == 429
+    assert len(app.state.guard.unlock_log) == protected.THRESHOLD - 1
+    # 已被擋的位址再來，是在 source_blocked 那關就擋下、不再往 source_wrongs 塞（記憶體不再長）
+    assert len(app.state.guard.source_wrongs[src]) == protected.THRESHOLD
+
+
+def test_unlock_越權403也算進位址失敗_滿門檻回429():
+    app = fresh()
+    src = "198.51.100.24"
+    token = app.state.tokens["照服員 A"]  # 照服員 A 誰也管不了 → 想解別人一律 403
+    series = [protected.unlock(app.state, token, "照服員 B", src, AT_TEN) for _ in range(protected.THRESHOLD)]
+    assert all(c == 403 for c, _ in series[:-1])          # 前 9 次 403（和登入共用同一個位址計數）
+    assert series[-1][0] == 429                           # 第 10 次 429
+    assert len(app.state.guard.unlock_log) == protected.THRESHOLD - 1
+
+
+def test_unlock_成功解鎖穿過位址封鎖_且不算進位址失敗():
+    app = fresh()
+    src = "198.51.100.25"
+    app.state.guard.account_locked_until["照服員 A"] = AT_TEN + protected.BLOCK
+    app.state.guard.source_blocked_until[src] = AT_TEN + protected.BLOCK  # 這個位址已被擋
+    token = app.state.tokens["甲據點督導"]  # 真的管 照服員 A
+    code, _ = protected.unlock(app.state, token, "照服員 A", src, AT_TEN)
+    assert code == 200                                    # 成功解鎖穿過位址封鎖
+    assert not protected.account_locked(app.state, "照服員 A", AT_TEN)
+    assert src not in app.state.guard.source_wrongs       # 成功那次沒算進位址失敗
+
+
+def test_清理_告警用的被鎖紀錄_過期清掉_視窗內留著():
+    app = fresh()
+    g = app.state.guard
+    g.locks = [(AT_TEN - protected.ALERT_WINDOW, "舊"),                         # 剛好滿 10 分 → 清
+               (AT_TEN - protected.ALERT_WINDOW + timedelta(seconds=1), "新")]  # 視窗內 → 留
+    protected.sweep(app.state, AT_TEN)
+    assert [n for _, n in g.locks] == ["新"]
+
+
+# ── 服務進入點 app 改成「用到時才建」（lazy）：匯入時不先算 600000 次雜湊 ──
+
+def test_模組app_用到時才建_u07(monkeypatch):
+    import app.units.u07_brute_force.protected as p
+    calls = []
+    monkeypatch.setattr(p, "create_app", lambda: calls.append(1) or "FAKE-APP")
+    assert p.app == "FAKE-APP"   # 取用 .app（uvicorn module:app）時才呼叫 create_app
+    assert calls == [1]
+    with pytest.raises(AttributeError, match="沒這個東西"):
+        _ = p.沒這個東西          # 其他屬性照常報 AttributeError
+
+
+def test_模組app_用到時才建_u06(monkeypatch):
+    import app.units.u06_timing_user_enum.protected as p6
+    calls = []
+    monkeypatch.setattr(p6, "create_app", lambda: calls.append(1) or "FAKE-APP")
+    assert p6.app == "FAKE-APP"
+    assert calls == [1]
+    with pytest.raises(AttributeError, match="沒這個東西"):
+        _ = p6.沒這個東西
 
 
 # ── 告警的角落 ──

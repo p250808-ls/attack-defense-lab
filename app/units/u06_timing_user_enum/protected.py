@@ -136,4 +136,7 @@ def create_app(clock: Callable[[], datetime] = datetime.now, iterations: int = I
     return app
 
 
-app = create_app()
+def __getattr__(name: str):  # PEP 562：uvicorn 的進入點（module:app）取用 app 時才建
+    if name == "app":        # 匯入時不建、不先算 600000 次雜湊（否則 mutmut 每個變異體重匯入都被判逾時）
+        return create_app()
+    raise AttributeError(name)
