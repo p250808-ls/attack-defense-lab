@@ -306,21 +306,27 @@ def test_清理_告警用的被鎖紀錄_過期清掉_視窗內留著():
 
 # ── 服務進入點 app 改成「用到時才建」（lazy）：匯入時不先算 600000 次雜湊 ──
 
-def test_模組app_用到時才建_u07(monkeypatch):
+def test_模組app_用到時才建且只建一次_u07(monkeypatch):
     import app.units.u07_brute_force.protected as p
+    monkeypatch.setattr(p, "_app", None)   # 從「還沒建過」開始；測完 monkeypatch 會還原
     calls = []
-    monkeypatch.setattr(p, "create_app", lambda: calls.append(1) or "FAKE-APP")
-    assert p.app == "FAKE-APP"   # 取用 .app（uvicorn module:app）時才呼叫 create_app
-    assert calls == [1]
+    monkeypatch.setattr(p, "create_app", lambda: calls.append(1) or object())
+    first = p.app                 # 取用 .app（uvicorn module:app）時才呼叫 create_app
+    second = p.app
+    assert first is second        # 取用兩次拿到同一個物件（不是每次重建）
+    assert calls == [1]           # 只建一次：取用兩次 create_app 還是只被呼叫一次
     with pytest.raises(AttributeError, match="沒這個東西"):
         _ = p.沒這個東西          # 其他屬性照常報 AttributeError
 
 
-def test_模組app_用到時才建_u06(monkeypatch):
+def test_模組app_用到時才建且只建一次_u06(monkeypatch):
     import app.units.u06_timing_user_enum.protected as p6
+    monkeypatch.setattr(p6, "_app", None)
     calls = []
-    monkeypatch.setattr(p6, "create_app", lambda: calls.append(1) or "FAKE-APP")
-    assert p6.app == "FAKE-APP"
+    monkeypatch.setattr(p6, "create_app", lambda: calls.append(1) or object())
+    first = p6.app
+    second = p6.app
+    assert first is second
     assert calls == [1]
     with pytest.raises(AttributeError, match="沒這個東西"):
         _ = p6.沒這個東西

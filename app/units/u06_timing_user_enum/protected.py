@@ -136,7 +136,13 @@ def create_app(clock: Callable[[], datetime] = datetime.now, iterations: int = I
     return app
 
 
+_app = None  # 第一次取用 app 時建好就存進來，之後都回同一個（取用兩次是同一個系統）
+
+
 def __getattr__(name: str):  # PEP 562：uvicorn 的進入點（module:app）取用 app 時才建
-    if name == "app":        # 匯入時不建、不先算 600000 次雜湊（否則 mutmut 每個變異體重匯入都被判逾時）
-        return create_app()
+    global _app
+    if name == "app":        # 匯入時不建、不先算 600000 次雜湊；只建一次，取用幾次都回同一個
+        if _app is None:
+            _app = create_app()
+        return _app
     raise AttributeError(name)
