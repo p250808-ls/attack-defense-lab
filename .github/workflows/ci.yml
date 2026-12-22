@@ -2,7 +2,8 @@
 # 每次 push 或開 PR：跑全部規格（迴歸測試，攻擊只打防護版）＋安全規則＋靜態檢查＋覆蓋率＋變異測試＋規格變異測試，
 # 產生中文報表（含「N 種攻擊，全部擋下」）並留言在 PR。
 # 安全規則：這個檔案不可以跑漏洞版或本機對照示範（安全檢查會擋下）。
-# 部署：repo 公開後再加 deploy 工作，用 needs: [check]，只部署 site/（純靜態頁面），而且是 main 才跑。
+# 部署：deploy 工作用 needs: [check]，只部署 site/（純靜態頁面），而且只在 main 跑；
+#       要 repo 轉公開、Pages 來源設成 GitHub Actions 後才會真的上線（workflow 會自動開啟 Pages）。
 # 改這個檔案時，守門員會先跳視窗問你。
 name: ci
 on:
@@ -163,3 +164,31 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
         run: gh pr comment "$PR" --body-file report.md --edit-last || gh pr comment "$PR" --body-file report.md
+
+  deploy:
+    name: 部署公開網站（GitHub Pages，只放 site/）
+    needs: [check]                       # 關卡全綠才部署
+    if: github.ref == 'refs/heads/main'  # 只在 main：PR、其他分支都不部署
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read                     # checkout 要用
+      pages: write                       # 部署到 Pages
+      id-token: write                    # 部署用的 OIDC 驗證
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:                         # Pages 同一時間只跑一個部署，不打斷進行中的
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true               # repo 轉公開後，第一次跑會自動開啟 Pages（來源設為 GitHub Actions）
+      - name: 只打包 site/（純靜態頁面，不含任何程式）
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - name: 部署到 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
