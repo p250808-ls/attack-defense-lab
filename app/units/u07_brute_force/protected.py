@@ -179,6 +179,8 @@ def sweep(state, now: datetime) -> None:
     for source, times in list(guard.source_wrongs.items()):
         if source not in guard.source_blocked_until and all(t <= now - WINDOW for t in times):
             del guard.source_wrongs[source]  # 過期又沒被擋：刪
+    # 告警用的「被鎖紀錄」只在 10 分鐘視窗內有用，視窗外的清掉（修補 locks 只增不減）
+    guard.locks = [(t, name) for t, name in guard.locks if t > now - ALERT_WINDOW]
 
 
 def password_ok(state, name: str, password: str) -> bool:
@@ -211,22 +213,28 @@ def attempt_login(state, name: str, password: str, source: str, now: datetime) -
     return 200, {"登入代號": state.tokens[name]}  # 成功不清掉失敗次數
 
 
-def unlock(state, token: str | None, target: str, now: datetime) -> tuple[int, dict]:
+def unlock(state, token: str | None, target: str, source: str, now: datetime) -> tuple[int, dict]:
     """督導在後台替某帳號解鎖。操作者一律從登入代號查出（不讀內容裡自己填的名字）：
-    沒帶／代號無效回 401；查出的人不是這個帳號的督導（照服員自己也算）回 403；
-    兩種被擋下都留紀錄（「誰」用代號查出來，不記密碼）。督導只能解自己管的照服員。"""
+    沒帶／代號無效回 401；查出的人不是這個帳號的督導（照服員自己也算）回 403；兩種被擋下都留紀錄（不記密碼）。
+    沒成功的請求（401／403）也算進「這個連線位址」的失敗計數（和登入共用 u06 那道，門檻一樣是 THRESHOLD），
+    滿門檻就回 429、不再留紀錄，免得同一位址連打把真紀錄淹掉、記憶體一直長。
+    解鎖成功（200）不算進位址失敗，而且可以「穿過」位址封鎖（成功只有真的管這個帳號的督導辦得到、每次都留紀錄）。"""
     state.guard.roll(now)
     actor = whoami(state, token)
+    if actor is not None and target in managed_caregivers(actor):  # 解鎖成功：穿過位址封鎖、不算進位址失敗
+        state.guard.account_locked_until.pop(target, None)
+        state.guard.account_wrongs[target] = []  # 解鎖後計數歸零（即使原本還沒被鎖，也歸零）
+        state.guard.unlock_log.append(f"{fmt(now)}，{actor} 解鎖 {target}")
+        return 200, {"訊息": "已解鎖"}
+    if source_blocked(state, source, now):  # 這個位址已經被擋：不收、也不再留紀錄
+        return 429, {"訊息": BLOCKED_SOURCE}
+    if record_source_wrong(state, source, now):  # 這一筆讓位址滿門檻：擋下、不留紀錄
+        return 429, {"訊息": BLOCKED_SOURCE}
     if actor is None:  # 沒帶登入代號或代號無效：當作沒登入，不讀內容裡自己填的督導名字
         state.guard.unlock_log.append(f"{fmt(now)}，未登入的請求想解鎖 {target}，被擋（沒有登入）")
         return 401, {"訊息": NOT_LOGGED_IN}
-    if target not in managed_caregivers(actor):
-        state.guard.unlock_log.append(f"{fmt(now)}，{actor} 想解鎖 {target}，被擋（沒有權限）")
-        return 403, {"訊息": NO_PERMISSION}
-    state.guard.account_locked_until.pop(target, None)
-    state.guard.account_wrongs[target] = []  # 解鎖後計數歸零（即使原本還沒被鎖，也歸零）
-    state.guard.unlock_log.append(f"{fmt(now)}，{actor} 解鎖 {target}")
-    return 200, {"訊息": "已解鎖"}
+    state.guard.unlock_log.append(f"{fmt(now)}，{actor} 想解鎖 {target}，被擋（沒有權限）")
+    return 403, {"訊息": NO_PERMISSION}
 
 
 def whoami(state, token: str | None) -> str | None:
@@ -261,7 +269,8 @@ def create_app(clock: Callable[[], datetime] = datetime.now, iterations: int = I
     async def unlock_route(request: Request,
                            x_lab_token: str | None = Header(default=None)) -> JSONResponse:
         data = await request.json()  # 只讀「帳號」要解誰；操作者一律認登入代號，不讀內容裡的「督導」
-        status, payload = unlock(app.state, x_lab_token, data.get("帳號", ""), app.state.clock())
+        status, payload = unlock(
+            app.state, x_lab_token, data.get("帳號", ""), request.client.host, app.state.clock())
         return JSONResponse(status_code=status, content=payload)
 
     @app.get("/whoami")
@@ -274,4 +283,13 @@ def create_app(clock: Callable[[], datetime] = datetime.now, iterations: int = I
     return app
 
 
-app = create_app()
+_app = None  # 第一次取用 app 時建好就存進來，之後都回同一個（取用兩次是同一個系統）
+
+
+def __getattr__(name: str):  # PEP 562：uvicorn 的進入點（module:app）取用 app 時才建
+    global _app
+    if name == "app":        # 匯入時不建、不先算 600000 次雜湊；只建一次，取用幾次都回同一個
+        if _app is None:
+            _app = create_app()
+        return _app
+    raise AttributeError(name)

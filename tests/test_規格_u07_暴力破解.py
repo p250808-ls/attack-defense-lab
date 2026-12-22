@@ -485,7 +485,8 @@ def _unlock(world, sup, target):
     _fresh(world)
     # 督導登入後持有的登入代號（存在的帳號才有）；解鎖一律認代號、不讀內容裡自己填的名字
     token = _state(world).tokens.get(sup)
-    world["last_unlock"] = protected.unlock(_state(world), token, target, world["now"])
+    # 用乾淨的連線位址，不會誤觸位址上限
+    world["last_unlock"] = protected.unlock(_state(world), token, target, "203.0.113.10", world["now"])
 
 
 @when(parsers.re(r"「(?P<sup>[^」]+)」(?:登入後，)?對「(?P<name>[^」]+)」試錯密碼「(?P<n>\d+)」次，然後替「(?P<target>[^」]+)」解鎖、計數歸零"))
@@ -502,7 +503,8 @@ def _round(world, sup, name, n, target):
     for i in range(n):
         login(world, f"203.0.113.{i + 1}", name, WRONG_PW)
     world.setdefault("round_sizes", []).append(n)
-    world["last_unlock"] = protected.unlock(_state(world), _state(world).tokens.get(sup), target, world["now"])
+    world["last_unlock"] = protected.unlock(
+        _state(world), _state(world).tokens.get(sup), target, "203.0.113.10", world["now"])
 
 
 # ── 解鎖身分一律認登入代號、清理與節流（u07 審查漏洞修補）──
@@ -587,6 +589,187 @@ def _sources_remaining(world, n):
     guard = _state(world).guard
     have = {s for s, times in guard.source_wrongs.items() if times} | set(guard.source_blocked_until)
     assert len(have) == int(n)
+
+
+# ── 解鎖的次數限制：沒成功的 401／403 都算進位址、200 穿過封鎖（u07 後續）──
+
+@given(parsers.re(r"連線位址「(?P<addr>[\d.]+)」這 15 分鐘內還沒有任何失敗紀錄"))
+def _source_clean(world, addr):
+    _fresh(world)  # 乾淨位址，不用預先塞任何失敗
+
+
+@when(parsers.re(r"有人從連線位址「(?P<addr>[\d.]+)」不帶有效登入代號、"
+                 r"連續送出「(?P<n>\d+)」次冒充督導解鎖「(?P<target>[^」]+)」的請求$"))
+def _anon_unlock_n(world, addr, n, target):
+    _fresh(world)
+    world["cur_source"], world["cur_target"], world["cur_token"] = addr, target, None
+    series = world.setdefault("unlocks", [])
+    for _ in range(int(n)):
+        series.append(protected.unlock(_state(world), None, target, addr, world["now"]))
+
+
+@when(parsers.re(r"「(?P<name>[^」]+)」用自己的登入代號，從連線位址「(?P<addr>[\d.]+)」"
+                 r"連續「(?P<n>\d+)」次想替「(?P<target>[^」]+)」解鎖$"))
+def _escalate_unlock_n(world, name, addr, n, target):
+    _fresh(world)
+    token = _state(world).tokens[name]
+    world["cur_source"], world["cur_target"], world["cur_token"] = addr, target, token
+    series = world.setdefault("unlocks", [])
+    for _ in range(int(n)):
+        series.append(protected.unlock(_state(world), token, target, addr, world["now"]))
+
+
+@when(parsers.re(r"同一個位址再送出第「(?P<no>\d+)」次(?:冒充|越權)解鎖請求$"))
+def _unlock_one_more(world, no):
+    world["unlocks"].append(protected.unlock(
+        _state(world), world["cur_token"], world["cur_target"], world["cur_source"], world["now"]))
+
+
+@then(parsers.re(r"這 (?P<n>\d+) 次的回應代碼都是「(?P<code>\d+)」，完整內容都是「(?P<body>.+)」"))
+def _unlocks_all(world, n, code, body):
+    series = world["unlocks"][:int(n)]
+    assert len(series) == int(n)  # 先比對次數夠不夠（不是靠越界報錯）
+    assert all(c == int(code) and p == json.loads(body) for c, p in series)
+
+
+@then(parsers.re(r"(?:此時)?解鎖紀錄總數(?:還)?是「(?P<n>\d+)」筆$"))
+def _unlock_log_total(world, n):
+    assert len(_state(world).guard.unlock_log) == int(n)
+
+
+@then(parsers.re(r"此時解鎖紀錄總數是「(?P<total>\d+)」筆"
+                 r"（匿名 (?P<anon>\d+) 筆 ＋ 越權 (?P<esc>\d+) 筆；位址計數到第 (?P<cnt>\d+) 次）"))
+def _mixed_log_breakdown(world, total, anon, esc, cnt):
+    log = _state(world).guard.unlock_log
+    assert len(log) == int(total)
+    assert sum("未登入" in e for e in log) == int(anon)  # 匿名 401 留的紀錄數
+    assert sum("沒有權限" in e for e in log) == int(esc)  # 越權 403 留的紀錄數
+    recent = [t for t in _state(world).guard.source_wrongs.get(world["mix_source"], [])
+              if t > world["now"] - protected.WINDOW]
+    assert len(recent) == int(cnt)          # 位址計數真的到第 cnt 次
+
+
+@then(parsers.re(r"第 (?P<no>\d+) 次的回應代碼(?:是|還是)「(?P<code>\d+)」，訊息是「(?P<msg>[^」]+)」"))
+def _nth_unlock_code_msg(world, no, code, msg):
+    c, p = world["unlocks"][int(no) - 1]
+    assert c == int(code)
+    assert p.get("訊息") == msg
+
+
+@when(parsers.re(r"有人從連線位址「(?P<addr>[\d.]+)」對「(?P<name>[^」]+)」登入失敗「(?P<n>\d+)」次$"))
+def _source_login_fail_n(world, addr, name, n):
+    _fresh(world)
+    world["mix_source"] = addr
+    for _ in range(int(n)):
+        login(world, addr, name, WRONG_PW)
+
+
+@when(parsers.re(r"同一個位址不帶有效登入代號、"
+                 r"送出「(?P<n>\d+)」次冒充督導解鎖「(?P<target>[^」]+)」的請求（都回 401）"))
+def _same_addr_anon_unlock(world, n, target):
+    for _ in range(int(n)):
+        world.setdefault("unlocks", []).append(
+            protected.unlock(_state(world), None, target, world["mix_source"], world["now"]))
+
+
+@when(parsers.re(r"「(?P<helper>[^」]+)」先從另一個乾淨位址登入拿到代號，"
+                 r"再從「(?P<addr>[\d.]+)」用自己的代號想替「(?P<target>[^」]+)」解鎖「(?P<n>\d+)」次（都回 403）"))
+def _helper_escalate_unlock(world, helper, addr, target, n):
+    token = _state(world).tokens[helper]  # 代號本來就預先發好（登入成功即拿到），直接取、等同從乾淨位址登入過
+    for _ in range(int(n)):
+        world.setdefault("unlocks", []).append(
+            protected.unlock(_state(world), token, target, addr, world["now"]))
+
+
+@when(parsers.re(r"「(?P<name>[^」]+)」本人從「(?P<addr>[\d.]+)」用錯密碼登入（這是第 \d+ 次失敗）"))
+def _self_wrong_from(world, name, addr):
+    login(world, addr, name, WRONG_PW)
+
+
+@when(parsers.re(r"「(?P<name>[^」]+)」本人從「(?P<addr>[\d.]+)」改用正確密碼登入"))
+def _self_correct_from(world, name, addr):
+    login(world, addr, name, correct(world, name))
+
+
+@then(parsers.re(r"回應代碼還是「(?P<code>\d+)」（[^）]*）"))
+def _code_still_note(world, code):
+    assert last(world)[0] == int(code)
+
+
+@when(parsers.re(r"「(?P<sup>[^」]+)」從乾淨的連線位址「(?P<addr>[\d.]+)」登入後，帶有效代號替「(?P<target>[^」]+)」解鎖"))
+def _sup_unlock_from_clean(world, sup, addr, target):
+    _fresh(world)
+    world["clean_source"] = addr  # 記住解鎖成功的位址，下一句的「同一個位址」要真的是這個
+    token = _state(world).tokens[sup]
+    world["last_unlock"] = protected.unlock(_state(world), token, target, addr, world["now"])
+
+
+@then(parsers.re(r"之後從同一個位址不帶代號連送「(?P<n>\d+)」次冒充解鎖，"
+                 r"第 (?P<no>\d+) 次仍回「(?P<code>\d+)」、沒有被擋（[^）]*）"))
+def _anon_series_not_blocked(world, n, no, code):
+    addr = world["clean_source"]  # 「同一個位址」＝剛才解鎖成功的那個位址（前提存下來的）
+    series = [protected.unlock(_state(world), None, "照服員 A", addr, world["now"]) for _ in range(int(n))]
+    assert len(series) >= int(no)  # 先比對次數夠不夠
+    assert series[int(no) - 1][0] == int(code)
+    assert all(c != 429 for c, _ in series)  # 代號解鎖那次沒算進位址失敗 → 這幾次都還沒被擋
+
+
+@given(parsers.re(r"「(?P<sup>[^」]+)」在「(?P<when>[^」]+)」從連線位址「(?P<addr>[\d.]+)」登入、拿到代號"))
+def _sup_login_at(world, sup, when, addr):
+    world["now"] = when_dt(when)
+    _fresh(world)
+    code, payload = protected.attempt_login(_state(world), sup, correct(world, sup), addr, world["now"])
+    assert code == 200  # 乾淨位址登入成功、拿到代號
+    world["held_token"] = payload["登入代號"]
+
+
+@given(parsers.re(r"連線位址「(?P<addr>[\d.]+)」在「(?P<when>[^」]+)」登入失敗「(?P<n>\d+)」次，被擋到「(?P<until>[^」]+)」"))
+def _source_blocked_until_at(world, addr, when, n, until):
+    _fresh(world)
+    world["blocked_source"] = addr  # 記住前提裡被擋的位址，後面「另一個沒被擋的位址」要真的不同
+    _state(world).guard.source_wrongs[addr] = [when_dt(when)] * int(n)
+    _state(world).guard.source_blocked_until[addr] = when_dt(until)
+
+
+@when(parsers.re(r"「(?P<sup>[^」]+)」在「(?P<when>[^」]+)」用原本的代號、從連線位址「(?P<addr>[\d.]+)」替「(?P<target>[^」]+)」解鎖"))
+def _sup_unlock_held(world, sup, when, addr, target):
+    world["now"] = when_dt(when)
+    world["last_unlock"] = protected.unlock(_state(world), world["held_token"], target, addr, world["now"])
+
+
+@then(parsers.re(r"「(?P<name>[^」]+)」從另一個沒被擋的連線位址用正確密碼登入，回應代碼是「(?P<code>\d+)」"))
+def _login_from_another_clean(world, name, code):
+    addr = "203.0.113.77"  # 步驟自己挑一個位址
+    assert addr != world["blocked_source"]  # 確認真的不是前提裡被擋的那個位址
+    c, _ = login(world, addr, name, correct(world, name))
+    assert c == int(code)
+
+
+@when(parsers.re(r"「(?P<name>[^」]+)」還沒登入，在「(?P<when>[^」]+)」從被擋的連線位址「(?P<addr>[\d.]+)」用正確密碼登入"))
+def _not_logged_in_login(world, name, when, addr):
+    world["now"] = when_dt(when)
+    login(world, addr, name, correct(world, name))
+
+
+@when(parsers.re(r"攻擊者用「(?P<addrs>\d+)」個不同的連線位址，每個位址各不帶代號冒充解鎖「(?P<each>\d+)」次"))
+def _many_addr_anon_unlock(world, addrs, each):
+    _fresh(world)
+    world["limit5"] = []
+    for a in range(int(addrs)):
+        addr = f"198.51.100.{a + 1}"
+        series = [protected.unlock(_state(world), None, "照服員 A", addr, world["now"]) for _ in range(int(each))]
+        world["limit5"].append(series[-1][0])  # 第 each 次（最後一次）的回應代碼
+
+
+@then(parsers.re(r"每個位址最後一次冒充解鎖的回應代碼都是「(?P<code>\d+)」（[^）]*）"))
+def _each_addr_last(world, code):
+    assert world["limit5"]                               # 真的有量到每個位址的最後一次
+    assert all(c == int(code) for c in world["limit5"])  # 每個位址最後一次都是 code
+
+
+@then(parsers.re(r"解鎖紀錄總數是「(?P<total>\d+)」筆（三個位址各自留下的加起來[^）]*）"))
+def _unlock_log_total_per_addr(world, total):
+    assert len(_state(world).guard.unlock_log) == int(total)  # 實際紀錄筆數
 
 
 # ── 告警觸發 ──
