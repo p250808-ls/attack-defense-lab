@@ -83,3 +83,13 @@ services:
     command: uvicorn app.units.u07_brute_force.protected:app --host 0.0.0.0 --port 8000
     ports:
       - "127.0.0.1:8072:8000"
+  u08-vulnerable:
+    build: .
+    command: uvicorn app.units.u08_privilege_escalation.vulnerable:app --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:8081:8000"
+  u08-protected:
+    build: .
+    command: uvicorn app.units.u08_privilege_escalation.protected:app --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:8082:8000"
